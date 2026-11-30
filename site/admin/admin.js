@@ -3891,11 +3891,15 @@
       '<div class="printsum">Основа <b>' + g.W + ' × ' + g.D + ' мм</b> от профил ' + g.bw + '×' + g.bh + ' (със среден профил) · <b>' + g.n + ' прага</b> от профил ' + g.t + '×' + g.t + ' — ' + RACK_SHAPE[g.shape] + ', височина <b>' + g.H + ' мм</b> · ' +
         'между праговете <b>' + fmt(g.pitch) + ' мм</b> по осите (светло ' + fmt(g.gap) + ' мм) · обща височина ' + fmt(g.bh + g.H) + ' мм</div>' +
       '<div class="rdy3d">' + rackSvg(RDY) + '</div><div class="rdyviews">' + v.front + v.side + '</div>' +
-      '<h3>Разкрой</h3><div class="tw"><table class="cut"><thead><tr><th>Детайл</th><th>Материал</th><th>Размер (мм)</th><th>Бр.</th><th>Бележка</th></tr></thead><tbody>' +
-      rows.map(r => '<tr><td><b>' + esc(r.part) + '</b></td><td>' + esc(r.mat) + '</td><td>' + esc(r.size) + '</td><td>' + r.qty + '</td><td>' + esc(r.note) + '</td></tr>').join("") +
-      '</tbody></table></div>' +
+
       '<div class="printsum" style="margin-top:8px">Общо профил ' + g.bw + '×' + g.bh + ': <b>' + fmt(m20) + ' м</b> · профил ' + g.t + '×' + g.t + ': <b>' + fmt(m10) + ' м</b> (' + (g.nPieces * g.n) + ' парчета) · ' +
         'заварки: 4 ъгъла на рамката + 2 на средния профил, ' + (g.joints * g.n) + ' съединения на праговете и ' + (2 * g.n) + ' крака върху рамката · праговете се заваряват по шаблон, за да са еднакви и успоредни</div></div>' +
+      readyCutCard(READY.rack.name,
+        '<h3>Детайли за рязане</h3><div class="tw"><table class="cut"><thead><tr><th>Детайл</th><th>Материал</th><th>Размер (мм)</th><th>Бр.</th><th>Бележка</th></tr></thead><tbody>' +
+          rows.map(r => '<tr><td><b>' + esc(r.part) + '</b></td><td>' + esc(r.mat) + '</td><td class="size">' + esc(r.size) + '</td><td class="q">' + r.qty + '</td><td>' + esc(r.note) + '</td></tr>').join("") + '</tbody></table></div>' +
+        readyBarsHtml("Профил " + g.bw + "×" + g.bh, [].concat(rdyPieces(2, g.W, "рамка отпред/отзад"), rdyPieces(2, g.sideLen, "рамка отстрани"), rdyPieces(1, g.midLen, "среден"))) +
+        readyBarsHtml("Профил " + g.t + "×" + g.t, [].concat(...g.pieces.map(pc => rdyPieces(pc.per * g.n, pc.out, pc.name.replace(/^Праг — /, "").replace(/наклонена част \(крак\)/, "крак"))))) +
+        '<div class="muted" style="margin-top:6px">Ъглите на рязане на праговете — в бележките на „Детайли за рязане“ по-горе.</div>') +
       (() => { const rp = rackParts(RDY);
         return readyPriceHtml([["Профил " + g.bw + "×" + g.bh, fmt(rp.m20) + " м × " + PRICE.rack2010M.toFixed(2) + " €/м", rp.m20 * PRICE.rack2010M],
                                ["Профил " + g.t + "×" + g.t, fmt(rp.m10) + " м × " + PRICE.rack10M.toFixed(2) + " €/м", rp.m10 * PRICE.rack10M]],
@@ -4067,6 +4071,18 @@
                      ["Заварки — винкели", angJ + " края × " + PRICE.weldAngleCm + " см × " + PRICE.weldPerCm.toFixed(2) + " €", angJ * PRICE.weldAngleCm * PRICE.weldPerCm],
                      ["Огъвания", "4 × " + PRICE.bend.toFixed(2) + " €", 4 * PRICE.bend]] };
   }
+  /* ---------- разкрой за майсторите на готово изделие: рязане по пръти (6 м) за всеки профил + схеми на огъване ---------- */
+  function readyBarsHtml(title, pieces){
+    const r = packBars(pieces, S.tubeStock, S.kerf), used = pieces.reduce((a, p) => a + p.len, 0);
+    return '<h3>' + esc(title) + ' — ' + r.bars.length + (r.bars.length === 1 ? ' прът' : ' пръта') + ' по ' + fmt(S.tubeStock / 1000) + ' м</h3>' +
+      '<div class="muted">' + pieces.length + ' парчета, общо ' + fmt(used / 1000) + ' м · ' + S.kerf + ' мм загуба на рез</div>' +
+      r.bars.map((b, i) => '<div class="bar"><div class="lbl">Прът ' + (i + 1) + ': ' + b.cuts.map(c => esc(c.label) + ' ' + fmt(c.len)).join(" + ") + ' · остатък ' + fmt(b.left) + ' мм</div><div class="track">' +
+        b.cuts.map(c => '<div class="seg" style="flex:0 0 ' + (c.len / S.tubeStock * 100) + '%" title="' + esc(c.label + ' ' + fmt(c.len)) + '">' + fmt(c.len) + '</div>').join("") + '</div></div>').join("") +
+      (r.over.length ? '<div class="warnbox">⚠ По-дълги от прът: ' + r.over.map(c => esc(c.label) + ' ' + fmt(c.len)).join(", ") + '</div>' : '');
+  }
+  const rdyPieces = (n, len, label) => Array.from({ length:n }, () => ({ len, label }));
+  // втората част — на нова страница при печат (както документа на поръчките)
+  const readyCutCard = (title, inner) => '<div class="card rdycut"><h2>' + esc(title) + ' — разкрой за майсторите</h2>' + inner + '</div>';
   function cstandHtml(p){
     const g = cstandGeo(p), v = cstandViews(p), rows = cstandRows(p);
     const m30 = (4 * g.legLen + 4 * g.postLen + 4 * g.lenX + 4 * g.lenZ) / 1000, mA = 4 * g.lv * g.lenZ / 1000;
@@ -4076,10 +4092,15 @@
         '<b>2 секции за GN 1/1</b> по ' + fmt(g.sec) + ' мм светло, по <b>' + g.lv + ' нива</b> през ' + fmt(g.pitch) + ' мм · долна рамка на ' + fmt(g.railH) + ' мм</div>' +
       warn.map(w => '<div class="warnbox">⚠ ' + esc(w) + '</div>').join("") +
       '<div class="rdy3d">' + cstandSvg(p) + '</div><div class="rdyviews">' + v.front + v.side + '</div>' +
-      '<h3>Разкрой</h3><div class="tw"><table class="cut"><thead><tr><th>Детайл</th><th>Материал</th><th>Размер (мм)</th><th>Бр.</th><th>Бележка</th></tr></thead><tbody>' +
-      rows.map(r => '<tr><td><b>' + esc(r.part) + '</b></td><td>' + esc(r.mat) + '</td><td>' + esc(r.size) + '</td><td>' + r.qty + '</td><td>' + esc(r.note) + '</td></tr>').join("") +
-      '</tbody></table></div>' +
+
       '<div class="printsum" style="margin-top:8px">Общо профил ' + g.pr + '×' + g.pr + ': <b>' + fmt(m30) + ' м</b> · винкел ' + g.an + '×' + g.an + ': <b>' + fmt(mA) + ' м</b> (' + (4 * g.lv) + ' бр.) · лист: 1 заготовка ' + fmt(g.blankW) + ' × ' + fmt(g.blankD) + ' мм</div></div>' +
+      readyCutCard("Стойка за конвектомат",
+        '<h3>Детайли за рязане</h3><div class="tw"><table class="cut"><thead><tr><th>Детайл</th><th>Материал</th><th>Размер (мм)</th><th>Бр.</th><th>Бележка</th></tr></thead><tbody>' +
+          rows.map(r => '<tr><td><b>' + esc(r.part) + '</b></td><td>' + esc(r.mat) + '</td><td class="size">' + esc(r.size) + '</td><td class="q">' + r.qty + '</td><td>' + esc(r.note) + '</td></tr>').join("") + '</tbody></table></div>' +
+        readyBarsHtml("Профил " + g.pr + "×" + g.pr, [].concat(rdyPieces(4, g.legLen, "крак"), rdyPieces(4, g.postLen, "стойка"), rdyPieces(4, g.lenX, "царга дълж."), rdyPieces(4, g.lenZ, "царга дълб."))) +
+        readyBarsHtml("Винкел " + g.an + "×" + g.an, rdyPieces(4 * g.lv, g.lenZ, "винкел")) +
+        '<h3>Схема на огъванията — плот (тава)</h3><div class="schemes">' + foldSvg({ title:"Плот — тава", qty:1, plateL:g.L, plateD:g.D, E:g.e, R:0, backUp:false, splashH:0, hem:0, hemFront:false,
+          backFlat:g.e - 2, leg:0, blankW:g.blankW, blankD:g.blankD, cut:4 }) + '</div>') +
       (() => { const pp = cstandPrice(p); return readyPriceHtml(pp.lines, pp.labour, "Профил и винкел — по метър (прът 6 м: " + (PRICE.tubeM * 6).toFixed(0) + " € / " + (PRICE.angleM * 6).toFixed(0) + " €)" + (g.pr !== 30 ? "; цената на профила е тази за 30×30" : "") + "; крачетата — колкото тапичка (" + PRICE.capEach + " €)."); })();
   }
 
