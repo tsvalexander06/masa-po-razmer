@@ -3895,7 +3895,12 @@
       rows.map(r => '<tr><td><b>' + esc(r.part) + '</b></td><td>' + esc(r.mat) + '</td><td>' + esc(r.size) + '</td><td>' + r.qty + '</td><td>' + esc(r.note) + '</td></tr>').join("") +
       '</tbody></table></div>' +
       '<div class="printsum" style="margin-top:8px">Общо профил ' + g.bw + '×' + g.bh + ': <b>' + fmt(m20) + ' м</b> · профил ' + g.t + '×' + g.t + ': <b>' + fmt(m10) + ' м</b> (' + (g.nPieces * g.n) + ' парчета) · ' +
-        'заварки: 4 ъгъла на рамката + 2 на средния профил, ' + (g.joints * g.n) + ' съединения на праговете и ' + (2 * g.n) + ' крака върху рамката · праговете се заваряват по шаблон, за да са еднакви и успоредни</div></div>';
+        'заварки: 4 ъгъла на рамката + 2 на средния профил, ' + (g.joints * g.n) + ' съединения на праговете и ' + (2 * g.n) + ' крака върху рамката · праговете се заваряват по шаблон, за да са еднакви и успоредни</div></div>' +
+      (() => { const rp = rackParts(RDY);
+        return readyPriceHtml([["Профил " + g.bw + "×" + g.bh, fmt(rp.m20) + " м × " + PRICE.rack2010M.toFixed(2) + " €/м", rp.m20 * PRICE.rack2010M],
+                               ["Профил " + g.t + "×" + g.t, fmt(rp.m10) + " м × " + PRICE.rack10M.toFixed(2) + " €/м", rp.m10 * PRICE.rack10M]],
+                              [["Заварки", fmt(rp.cm) + " см × " + PRICE.weldPerCm.toFixed(2) + " €", rp.weld]],
+                              "Същата цена като в клиентската форма (за стандартната стойка). Профил 10×10: 24 € / 20×10: 32 € за прът 6 м; шев = половин обиколка на профила."); })();
   }
   /* ---------- Стойка за конвектомат: рамка от профил, плот-тава отгоре, стелаж за GN 1/1 отляво и отдясно ----------
      x — по дължината (отляво), y — височина, z — дълбочина (0 = отзад, D = отпред). Краката — на frameGap от ръба на тавата
@@ -4031,6 +4036,37 @@
       { part:"Регулируеми крачета", mat:"Окомплектовка", size:"—", qty:4, note:"" }
     ];
   }
+  /* ---------- цената на готово изделие — по стандартната формула (както масите) ----------
+     материали × (1 + надценка%) + трудът без надценка (заварки, огъвания). Показва се на екрана, не се печата (за цеха). */
+  function readyPriceHtml(lines, labour, note){
+    const m = 1 + PRICE.markupPct / 100, mat = lines.reduce((a, l) => a + l[2], 0), lab = labour.reduce((a, l) => a + l[2], 0);
+    const client = mat * m + lab, cost = mat + lab, e = v => v.toFixed(2) + " €";
+    const row = l => '<tr><td>' + esc(l[0]) + '</td><td class="size">' + esc(l[1]) + '</td><td class="q">' + e(l[2]) + '</td></tr>';
+    return '<div class="card rdyprice noprint"><h2>Цена</h2><div class="tw"><table class="cut"><thead><tr><th>Позиция</th><th>Количество</th><th>Сума</th></tr></thead><tbody>' +
+      lines.map(row).join("") + '<tr><td><b>Материали</b></td><td></td><td class="q"><b>' + e(mat) + '</b></td></tr>' +
+      '<tr><td>Материали с надценка ' + PRICE.markupPct + '%</td><td>× ' + m.toFixed(2) + '</td><td class="q">' + e(mat * m) + '</td></tr>' +
+      labour.map(row).join("") + '</tbody></table></div>' +
+      '<div class="totals" style="margin-top:10px">' + tot("Цена за клиента", e(client), "материали × " + m.toFixed(2) + " + труд " + e(lab)) +
+        tot("Себестойност", e(cost), "материали " + e(mat) + " + труд " + e(lab)) + tot("Печалба", e(client - cost), "надценката върху материалите") + '</div>' +
+      (note ? '<div class="muted" style="margin-top:6px">' + esc(note) + '</div>' : '') + '</div>';
+  }
+  // най-евтиният нов лист за една заготовка: над 2/3 от листа — цял лист, иначе само използваната ламарина
+  function blankCost(w, h){
+    const opts = PRICE.sheets.map(([W, H, pr]) => ({ W:Math.max(W, H), H:Math.min(W, H), pr })).filter(t => Math.max(w, h) <= t.W && Math.min(w, h) <= t.H)
+      .map(t => { const f = w * h / (t.W * t.H); return { t, f, c:f > PRICE.fullSheetAt ? t.pr : f * t.pr }; }).sort((a, b) => a.c - b.c);
+    return opts.length ? opts[0] : { t:null, f:0, c:w * h / 1e6 * PRICE.sheetM2 };
+  }
+  function cstandPrice(p){
+    const g = cstandGeo(p), m30 = (4 * g.legLen + 4 * g.postLen + 4 * g.lenX + 4 * g.lenZ) / 1000, mA = 4 * g.lv * g.lenZ / 1000, sh = blankCost(g.blankW, g.blankD);
+    const tubeJ = 8 + 8 + 4 * 2, angJ = 4 * g.lv * 2;   // царги горе и долу (по 2 края), стойките (по 2 края); винкелите — по 2 края
+    return { lines:[["Лист 1.5 мм — плот", fmt(g.blankW) + " × " + fmt(g.blankD) + (sh.t ? " от лист " + sh.t.W + "×" + sh.t.H + (sh.f > PRICE.fullSheetAt ? " (цял)" : " (" + Math.round(sh.f * 100) + "%)") : ""), sh.c],
+                    ["Профил " + g.pr + "×" + g.pr, fmt(m30) + " м × " + (PRICE.tubeM).toFixed(2) + " €/м", m30 * PRICE.tubeM],
+                    ["Винкел " + g.an + "×" + g.an, fmt(mA) + " м × " + (PRICE.angleM).toFixed(2) + " €/м", mA * PRICE.angleM],
+                    ["Регулируеми крачета", "4 × " + PRICE.capEach.toFixed(2) + " €", 4 * PRICE.capEach]],
+             labour:[["Заварки — профил", tubeJ + " шева × " + PRICE.weldTubeCm + " см × " + PRICE.weldPerCm.toFixed(2) + " €", tubeJ * PRICE.weldTubeCm * PRICE.weldPerCm],
+                     ["Заварки — винкели", angJ + " края × " + PRICE.weldAngleCm + " см × " + PRICE.weldPerCm.toFixed(2) + " €", angJ * PRICE.weldAngleCm * PRICE.weldPerCm],
+                     ["Огъвания", "4 × " + PRICE.bend.toFixed(2) + " €", 4 * PRICE.bend]] };
+  }
   function cstandHtml(p){
     const g = cstandGeo(p), v = cstandViews(p), rows = cstandRows(p);
     const m30 = (4 * g.legLen + 4 * g.postLen + 4 * g.lenX + 4 * g.lenZ) / 1000, mA = 4 * g.lv * g.lenZ / 1000;
@@ -4043,7 +4079,8 @@
       '<h3>Разкрой</h3><div class="tw"><table class="cut"><thead><tr><th>Детайл</th><th>Материал</th><th>Размер (мм)</th><th>Бр.</th><th>Бележка</th></tr></thead><tbody>' +
       rows.map(r => '<tr><td><b>' + esc(r.part) + '</b></td><td>' + esc(r.mat) + '</td><td>' + esc(r.size) + '</td><td>' + r.qty + '</td><td>' + esc(r.note) + '</td></tr>').join("") +
       '</tbody></table></div>' +
-      '<div class="printsum" style="margin-top:8px">Общо профил ' + g.pr + '×' + g.pr + ': <b>' + fmt(m30) + ' м</b> · винкел ' + g.an + '×' + g.an + ': <b>' + fmt(mA) + ' м</b> (' + (4 * g.lv) + ' бр.) · лист: 1 заготовка ' + fmt(g.blankW) + ' × ' + fmt(g.blankD) + ' мм</div></div>';
+      '<div class="printsum" style="margin-top:8px">Общо профил ' + g.pr + '×' + g.pr + ': <b>' + fmt(m30) + ' м</b> · винкел ' + g.an + '×' + g.an + ': <b>' + fmt(mA) + ' м</b> (' + (4 * g.lv) + ' бр.) · лист: 1 заготовка ' + fmt(g.blankW) + ' × ' + fmt(g.blankD) + ' мм</div></div>' +
+      (() => { const pp = cstandPrice(p); return readyPriceHtml(pp.lines, pp.labour, "Профил и винкел — по метър (прът 6 м: " + (PRICE.tubeM * 6).toFixed(0) + " € / " + (PRICE.angleM * 6).toFixed(0) + " €)" + (g.pr !== 30 ? "; цената на профила е тази за 30×30" : "") + "; крачетата — колкото тапичка (" + PRICE.capEach + " €)."); })();
   }
 
   $("rdyPick").addEventListener("change", e => { RDY_KEY = e.target.value; RDY = rdyDefaults(RDY_KEY); renderReady(); });
