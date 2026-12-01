@@ -137,6 +137,7 @@
     sinkTop: 450,       // € — мивка: готов горен модул (купува се; в цената за клиента — без надценка)
     sinkL: 1200, sinkD: 700, sinkSplash: 100,   // мм — модулът на мивката (с борд)
     sinkBowl: [450, 610, 290], sinkBowlEdge: 100,   // коритото: по дължината × отпред назад × дълбочина; от края на модула
+    tube40M: 54/6,      // € за метър профил 40×40 (прът 6 м ≈ 54 € — приета, докато нямаме реалната цена) — стойката за конвектомат с пера
     rack10M: 24/6, rack2010M: 32/6,   // € за метър профил 10×10 и 20×10 (прът 6 м = 24 € / 32 €) — стойката за тави
     markupPct: 120,     // надценка % върху целия труд и материалите (клиентска цена = себестойност × 2.2)
     topEdge:30, topReturn:12, shelfEdge:20, shelfReturn:12, topCut:8, shelfCut:16, stretch:2, splashHem:20, legInset:30, shelfGap:15, shelfGapW:25, thickness:1.5, frameGap:2
@@ -3814,10 +3815,12 @@
               ["t","Профил на праговете","мм (квадратен)",10]] }
     ,
     cstand: { name:"Стойка за конвектомат", html:p => cstandHtml(p),
-      fields:[["L","Дължина","мм",840], ["D","Дълбочина","мм",700], ["H","Височина (горе на плота)","мм",560], ["prof","Профил на краката и рамката","мм (квадратен)",30],
-              ["sec","Секция за GN — светло","мм (GN 1/1: 345)",345], ["levels","Нива (чифта винкели) в секция","бр.",4], ["pitch","Разстояние между нивата","мм",95],
-              ["first","Първото ниво под горната царга","мм",40], ["railH","Долна рамка от пода","мм (долен ръб)",150], ["edge","Кант на плота","мм",30],
-              ["gap","Краката от ръба на тавата","мм",2], ["angle","Винкел","мм",20]] }
+      fields:[["top","Отгоре","","tray", [["tray","плот — тава от лист 1.5 мм"],["frame","отворена рамка с пера в ъглите (без плот, профил 40×40)"]]],
+              ["L","Дължина (рамката — по конвектомата)","мм",840], ["D","Дълбочина","мм",700], ["H","Височина","мм",560], ["prof","Профил на краката и рамката","мм (квадратен)",30],
+              ["sec","Секция за GN — светло","мм (GN 1/1: 345)",345], ["levels","Нива в секция","бр. (празно = колкото се събират)",""], ["pitch","Разстояние между нивата","мм",110],
+              ["first","Първото ниво под горната рамка","мм",30], ["tray","Дълбочина на тавата (за долната спънка)","мм",65], ["railH","Долна спънка от пода","мм (празно = под най-долната тава)",""],
+              ["edge","Кант на плота","мм (само с плот)",30], ["gap","Краката от ръба на тавата","мм (само с плот)",2], ["angle","Винкел","мм",20],
+              ["peroH","Перо — над рамката","мм (само с пера)",20], ["peroW","Перо — крило","мм (само с пера)",60]] }
   };
   let RDY_KEY = "rack", RDY = {};
   const rdyDefaults = k => Object.fromEntries(READY[k].fields.map(f => [f[0], f[3]]));
@@ -3880,7 +3883,9 @@
     $("rdyFields").innerHTML = def.fields.map(([k, l, u, , opts]) => opts
       ? '<label>' + esc(l) + '<select data-rdy="' + k + '">' + opts.map(([v, t]) => '<option value="' + v + '"' + (RDY[k] === v ? " selected" : "") + '>' + esc(t) + '</option>').join("") + '</select></label>'
       : '<label>' + esc(l) + ' <span class="u">(' + esc(u) + ')</span><input type="number" min="1" step="1" data-rdy="' + k + '" value="' + esc(RDY[k]) + '"></label>').join("");
-    $("rdyFields").querySelectorAll("[data-rdy]").forEach(inp => inp.addEventListener("input", () => { RDY[inp.dataset.rdy] = inp.tagName === "SELECT" ? inp.value : +inp.value || 0; drawReady(); }));
+    $("rdyFields").querySelectorAll("[data-rdy]").forEach(inp => inp.addEventListener("input", () => { RDY[inp.dataset.rdy] = inp.tagName === "SELECT" ? inp.value : +inp.value || 0;
+      if(RDY_KEY === "cstand" && inp.dataset.rdy === "top"){ RDY.prof = RDY.top === "frame" ? Math.max(40, +RDY.prof || 0) : 30; renderReady(); return; }   // с перата — профил 40×40
+      drawReady(); }));
     drawReady();
   }
   function drawReady(){ $("rdyHost").innerHTML = READY[RDY_KEY].html(RDY); }
@@ -3910,40 +3915,57 @@
      x — по дължината (отляво), y — височина, z — дълбочина (0 = отзад, D = отпред). Краката — на frameGap от ръба на тавата
      (рамката влиза в нея); секция = светло между крака и средната стойка; винкелите 20×20 — по вътрешните страни на секцията. */
   function cstandGeo(p){
-    const n = (k, d) => Math.max(0, +p[k] || d);
-    const L = n("L", 840), D = n("D", 700), H = n("H", 560), pr = n("prof", 30), sec = n("sec", 345), lv = Math.max(1, Math.round(+p.levels || 4)),
-          pitch = n("pitch", 95), first = n("first", 40), railH = n("railH", 150), e = n("edge", 30), fg = n("gap", 2), an = n("angle", 20), th = 1.5;
-    const top = H - th, under = top - pr;                                   // горе на рамката / долу на горната царга
+    const n = (k, d) => { const v = +p[k]; return isFinite(v) && v > 0 ? v : d; };
+    const open = p.top === "frame";                                        // отворена рамка с пера (без плот)
+    const L = n("L", 840), D = n("D", 700), H = n("H", 560), pr = n("prof", open ? 40 : 30), sec = n("sec", 345),
+          pitch = n("pitch", 110), first = n("first", 30), trayD = n("tray", 65), an = n("angle", 20),
+          e = open ? 0 : n("edge", 30), fg = open ? 0 : n("gap", 2), th = open ? 0 : 1.5, peroH = n("peroH", 20), peroW = n("peroW", 60);
+    const top = H - th, under = top - pr;                                   // горе на рамката / долу на горната рамка
+    const minRail = 60;                                                     // спънката — поне на 60 мм от пода (крачетата)
+    // долната спънка — под най-долната тава: горната ѝ страна ≈ дъното на тавата (дълбочина trayD) − 3 мм, закръглено надолу на 10 мм
+    const railFor = low => Math.floor((low - trayD - pr - 3) / 10) * 10;
+    const lvAt = k => under - first - k * pitch;                            // горната страна на k-тото ниво (0 = най-горното)
+    let auto = 0; while(railFor(lvAt(auto)) >= minRail) auto++;             // колкото нива се събират
+    const lv = Math.max(1, Math.round(+p.levels || 0) || auto || 1);
+    const lvY = Array.from({ length:lv }, (_, i) => lvAt(i));
+    const railH = +p.railH > 0 ? +p.railH : Math.max(0, railFor(lvY[lv - 1]));
     const xL0 = fg, xL1 = fg + pr, xR1 = L - fg, xR0 = L - fg - pr;          // краката (ляв / десен)
-    const pA0 = xL1 + sec, pA1 = pA0 + pr, pB1 = xR0 - sec, pB0 = pB1 - pr;   // средните стойки
-    const mid = pB0 - pA1;                                                  // светло по средата
-    const zB0 = fg, zB1 = fg + pr, zF1 = D - fg, zF0 = D - fg - pr;          // задни / предни крака
-    const lenX = xR0 - xL1, lenZ = zF0 - zB1, legLen = top, postLen = under - (railH + pr);
-    const lvY = Array.from({ length:lv }, (_, i) => under - first - i * pitch);   // горната страна на винкелите (от пода)
-    const lowOk = lvY[lv - 1] - an > railH + pr;                            // най-долното ниво над долната рамка
-    const blankW = L + 2 * (e - 2), blankD = D + 2 * (e - 2);                // тава: кант надолу, без обратно огъване (−2 мм на страна)
-    return { L, D, H, pr, sec, lv, pitch, first, railH, e, fg, an, th, top, under, xL0, xL1, xR0, xR1, pA0, pA1, pB0, pB1, mid, zB0, zB1, zF0, zF1,
-             lenX, lenZ, legLen, postLen, lvY, lowOk, blankW, blankD, ok:mid >= 0 && postLen > 0 && lvY[lv - 1] > 0 };
+    let pA0 = xL1 + sec, pA1 = pA0 + pr, pB1 = xR0 - sec, pB0 = pB1 - pr;     // средните стойки (по една за всяка секция)
+    let mid = pB0 - pA1, single = false, secReal = sec;
+    if(mid < 0){ single = true; pA0 = pB0 = (xL1 + xR0) / 2 - pr / 2; pA1 = pB1 = pA0 + pr; mid = 0; secReal = pA0 - xL1; }   // не се събират 2 стойки → една обща по средата
+    const zB0 = fg, zB1 = fg + pr, zF1 = D - fg, zF0 = D - fg - pr;
+    const lenX = xR0 - xL1, lenZ = zF0 - zB1;                                // царги между краката
+    const legLen = open ? under : top, postLen = under - (railH + pr);
+    const lowOk = lvY[lv - 1] - trayD >= railH + pr - 0.5;                  // тавата на най-долното ниво не опира в спънката
+    const blankW = L + 2 * (e - 2), blankD = D + 2 * (e - 2);
+    return { open, single, secReal, L, D, H, pr, sec, lv, auto, pitch, first, trayD, railH, e, fg, an, th, peroH, peroW, top, under, xL0, xL1, xR0, xR1, pA0, pA1, pB0, pB1, mid,
+             zB0, zB1, zF0, zF1, lenX, lenZ, legLen, postLen, lvY, lowOk, blankW, blankD, minRail,
+             ok:secReal >= sec - 0.5 && postLen > 0 && lvY[lv - 1] > 0 && railH >= 0 };
   }
   // 3D: само правоъгълни кутии — подредени „отзад напред“ (кутия, която е изцяло зад/под/вляво от друга, се рисува първа)
   function cstandSvg(p){
     const g = cstandGeo(p), boxes = [];
     const B = (x, y, z, w, h, d, kind) => { if(w > 0.1 && h > 0.1 && d > 0.1) boxes.push({ x0:x, y0:y, z0:z, x1:x + w, y1:y + h, z1:z + d, kind }); };
     const pr = g.pr, yb = g.railH, yt = g.under;
-    // крака и средни стойки
     [g.xL0, g.xR0].forEach(x => [g.zB0, g.zF0].forEach(z => B(x, 0, z, pr, g.legLen, pr, "leg")));
-    [g.pA0, g.pB0].forEach(x => [g.zB0, g.zF0].forEach(z => B(x, yb + pr, z, pr, g.postLen, pr, "leg")));
-    // горна и долна рамка
-    [yt, yb].forEach(y => { [g.zB0, g.zF0].forEach(z => B(g.xL1, y, z, g.lenX, pr, pr, "rail")); [g.xL0, g.xR0].forEach(x => B(x, y, g.zB1, pr, pr, g.lenZ, "rail")); });
-    // винкели 20×20: хоризонтално рамо навътре в секцията + отвесно рамо до крака/стойката
+    (g.single ? [g.pA0] : [g.pA0, g.pB0]).forEach(x => [g.zB0, g.zF0].forEach(z => B(x, yb + pr, z, pr, g.postLen, pr, "leg")));
+    // долна спънка: между краката
+    [g.zB0, g.zF0].forEach(z => B(g.xL1, yb, z, g.lenX, pr, pr, "rail")); [g.xL0, g.xR0].forEach(x => B(x, yb, g.zB1, pr, pr, g.lenZ, "rail"));
+    if(g.open){   // горна рамка — по целия габарит (ъглите на 45°), краката — под нея; пера в ъглите
+      [0, g.D - pr].forEach(z => B(0, yt, z, g.L, pr, pr, "rail")); [0, g.L - pr].forEach(x => B(x, yt, pr, pr, pr, g.D - 2 * pr, "rail"));
+      const t = 1.5, hP = pr + g.peroH, w = g.peroW;
+      [[0, 0, 1, 1], [g.L, 0, -1, 1], [0, g.D, 1, -1], [g.L, g.D, -1, -1]].forEach(([cx, cz, sx, sz]) => {   // ъглово перо: 2 крила отвън на ъгъла
+        B(sx > 0 ? cx - t : cx - w, yt, sz > 0 ? cz - t : cz, sx > 0 ? w + t : w + t, hP, t, "pero");
+        B(sx > 0 ? cx - t : cx, yt, sz > 0 ? cz : cz - w, t, hP, w, "pero"); });
+    } else {
+      [yt].forEach(y => { [g.zB0, g.zF0].forEach(z => B(g.xL1, y, z, g.lenX, pr, pr, "rail")); [g.xL0, g.xR0].forEach(x => B(x, y, g.zB1, pr, pr, g.lenZ, "rail")); });
+      const yE = g.top + g.th - g.e;   // плотът — тава: плоча + 4 канта надолу
+      B(0, g.top, 0, g.L, g.th, g.D, "top");
+      B(0, yE, 0, g.th, g.e - g.th, g.D, "top"); B(g.L - g.th, yE, 0, g.th, g.e - g.th, g.D, "top");
+      B(g.th, yE, 0, g.L - 2 * g.th, g.e - g.th, g.th, "top"); B(g.th, yE, g.D - g.th, g.L - 2 * g.th, g.e - g.th, g.th, "top");
+    }
     const t2 = 2, A = (x, inward) => g.lvY.forEach(y => { B(inward > 0 ? x : x - g.an, y - t2, g.zB1, g.an, t2, g.lenZ, "ang"); B(inward > 0 ? x : x - t2, y - g.an, g.zB1, t2, g.an, g.lenZ, "ang"); });
     A(g.xL1, 1); A(g.pA0, -1); A(g.pB1, 1); A(g.xR0, -1);
-    // плотът — тава отгоре: плоча + 4 канта надолу (кухa — царгите са вътре, под плочата)
-    const yE = g.top + g.th - g.e;
-    B(0, g.top, 0, g.L, g.th, g.D, "top");
-    B(0, yE, 0, g.th, g.e - g.th, g.D, "top"); B(g.L - g.th, yE, 0, g.th, g.e - g.th, g.D, "top");
-    B(g.th, yE, 0, g.L - 2 * g.th, g.e - g.th, g.th, "top"); B(g.th, yE, g.D - g.th, g.L - 2 * g.th, g.e - g.th, g.th, "top");
-    // ред на рисуване: топологично (A зад B, ако е изцяло отзад/отляво/отдолу и проекциите им се застъпват)
     const P = (x, y, z) => ({ x:(x - z) * 0.866, y:(x + z) * 0.5 - y });
     boxes.forEach(b => { const v = [[b.x0, b.y0, b.z0], [b.x1, b.y0, b.z0], [b.x0, b.y1, b.z0], [b.x0, b.y0, b.z1], [b.x1, b.y1, b.z0], [b.x1, b.y0, b.z1], [b.x0, b.y1, b.z1], [b.x1, b.y1, b.z1]].map(q => P(...q));
       b.bb = [Math.min(...v.map(q => q.x)), Math.min(...v.map(q => q.y)), Math.max(...v.map(q => q.x)), Math.max(...v.map(q => q.y))]; });
@@ -3952,15 +3974,14 @@
     const before = boxes.map(() => []);
     boxes.forEach((a, i) => boxes.forEach((b, j) => { if(i !== j && ov(a, b) && behind(a, b) && !behind(b, a)) before[j].push(i); }));
     const order = [], state = boxes.map(() => 0);
-    const visit = i => { if(state[i] === 2) return; if(state[i] === 1) return; state[i] = 1; before[i].forEach(visit); state[i] = 2; order.push(i); };
+    const visit = i => { if(state[i]) return; state[i] = 1; before[i].forEach(visit); state[i] = 2; order.push(i); };
     boxes.map((b, i) => [b.x0 + b.y0 + b.z0, i]).sort((a, b) => a[0] - b[0]).forEach(([, i]) => visit(i));
-    const FILL = { leg:["url(#cT)", "url(#cF)", "url(#cR)"], rail:["url(#cT)", "url(#cF)", "url(#cR)"], ang:["#e2e8f0", "#cbd5e1", "#b6c2d1"], top:["url(#cT)", "url(#cF)", "url(#cR)"] };
+    const FILL = { leg:["url(#cT)", "url(#cF)", "url(#cR)"], rail:["url(#cT)", "url(#cF)", "url(#cR)"], ang:["#e2e8f0", "#cbd5e1", "#b6c2d1"], top:["url(#cT)", "url(#cF)", "url(#cR)"], pero:["#fde68a", "#fcd34d", "#f59e0b"] };
     const polys = [];
     order.forEach(i => { const b = boxes[i], f = FILL[b.kind], c = (x, y, z) => P(x, y, z);
       polys.push({ f:f[2], pts:[c(b.x1, b.y0, b.z0), c(b.x1, b.y1, b.z0), c(b.x1, b.y1, b.z1), c(b.x1, b.y0, b.z1)] });
       polys.push({ f:f[1], pts:[c(b.x0, b.y0, b.z1), c(b.x1, b.y0, b.z1), c(b.x1, b.y1, b.z1), c(b.x0, b.y1, b.z1)] });
       polys.push({ f:f[0], pts:[c(b.x0, b.y1, b.z0), c(b.x1, b.y1, b.z0), c(b.x1, b.y1, b.z1), c(b.x0, b.y1, b.z1)] }); });
-    // размери
     const off = Math.max(g.L, g.D) * 0.14, dims = [], ext = [];
     const dim = (a, b, txt, dx, dy, anchor) => dims.push({ a:P(...a), b:P(...b), txt, dx, dy, anchor });
     const ex = (a, b) => ext.push([P(...a), P(...b)]);
@@ -3982,11 +4003,10 @@
       '<text x="' + (+X((d.a.x + d.b.x) / 2) + d.dx) + '" y="' + (+Y((d.a.y + d.b.y) / 2) + d.dy) + '" text-anchor="' + d.anchor + '" font-size="18" font-weight="700" fill="#1552c7" style="paint-order:stroke;stroke:#fff;stroke-width:4px">' + esc(d.txt) + '</text>'; });
     return s + '</svg>';
   }
-  // 2D изгледи (мм): отпред — секциите, стойките, нивата; отстрани — дълбочината и винкелите
   function cstandViews(p){
     const g = cstandGeo(p);
     const view = (W, Hh, draw, title) => {
-      const padL = 120, padR = 170, padT = 30, padB = 90, VW = 800, k = Math.min((VW - padL - padR) / W, 330 / Hh), VH = Math.round(Hh * k + padT + padB);
+      const padL = 120, padR = 170, padT = 34, padB = 90, VW = 800, k = Math.min((VW - padL - padR) / W, 330 / Hh), VH = Math.round(Hh * k + padT + padB);
       const X = x => +(padL + x * k).toFixed(1), Y = y => +(padT + (Hh - y) * k).toFixed(1), out = [];
       const rect = (x, y, w, h, fill) => out.push('<rect x="' + X(x) + '" y="' + Y(y + h) + '" width="' + Math.max(0.6, w * k).toFixed(1) + '" height="' + Math.max(0.6, h * k).toFixed(1) + '" fill="' + fill + '" stroke="#334155" stroke-width="0.8"/>');
       const hd = (a, b, py, txt, sz) => { if(Math.abs(b - a) < 0.5) return; out.push('<line x1="' + X(a) + '" y1="' + py + '" x2="' + X(b) + '" y2="' + py + '" stroke="#1552c7" stroke-width="1.1" marker-start="url(#cAr2)" marker-end="url(#cAr2)"/>' +
@@ -3999,47 +4019,114 @@
         '<defs><marker id="cAr2" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,2 L5,5 L0,8" fill="none" stroke="#1552c7" stroke-width="1.5"/></marker></defs>' +
         out.join("") + '</svg><figcaption>' + esc(title) + '</figcaption></figure>';
     };
-    const M = "#dbe4ee", A = "#c7d2fe";
-    const front = view(g.L, g.H, d => {
-      d.rect(0, g.top - g.e + g.th, g.L, g.e, M);                                             // канта на плота
+    const M = "#dbe4ee", A = "#c7d2fe", Y2 = "#fcd34d";
+    const front = view(g.L, g.H + (g.open ? g.peroH : 0), d => {
+      if(g.open){ d.rect(0, g.under, g.L, g.pr, M); [0, g.L - 1.5].forEach(x => d.rect(x, g.under, 1.5, g.pr + g.peroH, Y2)); }
+      else{ d.rect(0, g.top - g.e + g.th, g.L, g.e, M); d.rect(g.xL1, g.under, g.lenX, g.pr, M); }
       [g.xL0, g.xR0].forEach(x => d.rect(x, 0, g.pr, g.legLen, M));
-      [g.pA0, g.pB0].forEach(x => d.rect(x, g.railH + g.pr, g.pr, g.postLen, M));
-      d.rect(g.xL1, g.railH, g.lenX, g.pr, M); d.rect(g.xL1, g.under, g.lenX, g.pr, M);
+      (g.single ? [g.pA0] : [g.pA0, g.pB0]).forEach(x => d.rect(x, g.railH + g.pr, g.pr, g.postLen, M));
+      d.rect(g.xL1, g.railH, g.lenX, g.pr, M);
       g.lvY.forEach(y => { [[g.xL1, 1], [g.pA0, -1], [g.pB1, 1], [g.xR0, -1]].forEach(([x, s]) => d.rect(s > 0 ? x : x - g.an, y - g.an, g.an, g.an, A)); });
-      const pts = [0, g.xL1, g.pA0, g.pA1, g.pB0, g.pB1, g.xR0, g.L];
+      const pts = g.single ? [0, g.xL1, g.pA0, g.pA1, g.xR0, g.L] : [0, g.xL1, g.pA0, g.pA1, g.pB0, g.pB1, g.xR0, g.L];
       for(let i = 0; i + 1 < pts.length; i++) d.hd(pts[i], pts[i + 1], d.floor + 30, fmt(pts[i + 1] - pts[i]), 11);
       d.hd(0, g.L, d.floor + 64, g.L + " — дължина");
-      d.vd(0, g.H, d.padL - 46, g.H + " вис.", -1); d.vd(0, g.railH, d.padL - 12, fmt(g.railH), -1);
+      d.vd(0, g.H, d.padL - 46, g.H + " вис.", -1); d.vd(0, g.railH, d.padL - 12, fmt(g.railH) + " спънка", -1);
       const xr = d.VW - d.padR + 16; d.vd(g.lvY[0], g.under, xr, fmt(g.first), 1);
       g.lvY.forEach((y, i) => { if(i + 1 < g.lvY.length) d.vd(g.lvY[i + 1], y, xr, fmt(g.pitch), 1); });
-      d.vd(0, g.lvY[g.lvY.length - 1], xr + 46, fmt(g.lvY[g.lvY.length - 1]), 1);   // най-долното ниво от пода
-    }, "Изглед отпред — 2 секции за GN 1/1 по " + fmt(g.sec) + " мм светло, " + g.lv + " нива винкели 20×20 (до горната им страна; вдясно — най-долното ниво от пода), по средата " + fmt(g.mid) + " мм");
-    const side = view(g.D, g.H, d => {
-      d.rect(0, g.top - g.e + g.th, g.D, g.e, M);
+      d.vd(0, g.lvY[g.lvY.length - 1], xr + 46, fmt(g.lvY[g.lvY.length - 1]), 1);
+      if(g.open) d.vd(g.H, g.H + g.peroH, d.padL - 12, "+" + fmt(g.peroH) + " перо", -1);
+    }, "Изглед отпред — 2 секции за GN 1/1 по " + fmt(g.secReal) + " мм светло, " + g.lv + " нива винкели " + g.an + "×" + g.an + " (до горната им страна; вдясно — най-долното ниво от пода), " + (g.single ? "една обща стойка по средата" : "по средата " + fmt(g.mid) + " мм"));
+    const side = view(g.D, g.H + (g.open ? g.peroH : 0), d => {
+      if(g.open){ d.rect(0, g.under, g.D, g.pr, M); [0, g.D - 1.5].forEach(z => d.rect(z, g.under, 1.5, g.pr + g.peroH, Y2)); }
+      else{ d.rect(0, g.top - g.e + g.th, g.D, g.e, M); d.rect(g.D - g.zF0, g.under, g.lenZ, g.pr, M); }
       [g.zB0, g.zF0].forEach(z => d.rect(g.D - z - g.pr, 0, g.pr, g.legLen, M));
-      d.rect(g.D - g.zF0, g.railH, g.lenZ, g.pr, M); d.rect(g.D - g.zF0, g.under, g.lenZ, g.pr, M);
+      d.rect(g.D - g.zF0, g.railH, g.lenZ, g.pr, M);
       g.lvY.forEach(y => d.rect(g.D - g.zF0, y - g.an, g.lenZ, g.an, A));
-      d.hd(0, g.D, d.floor + 64, g.D + " — дълбочина"); d.hd(g.D - g.zF0, g.D - g.zB1, d.floor + 30, fmt(g.lenZ) + " винкел / царга", 11);
-      d.vd(g.top - g.e + g.th, g.top + g.th, d.padL - 12, g.e + " кант", -1);
-    }, "Изглед отстрани — отпред е вляво; винкелите са между предния и задния крак (стойка)");
+      d.hd(0, g.D, d.floor + 64, g.D + " — дълбочина"); d.hd(g.D - g.zF0, g.D - g.zB1, d.floor + 30, fmt(g.lenZ) + " винкел / спънка", 11);
+      if(!g.open) d.vd(g.top - g.e + g.th, g.top + g.th, d.padL - 12, g.e + " кант", -1);
+    }, "Изглед отстрани — отпред е вляво" + (g.open ? "; перата (жълто) — в ъглите на горната рамка, " + fmt(g.peroH) + " мм над нея" : ""));
     return { front, side };
   }
   function cstandRows(p){
-    const g = cstandGeo(p), t = "Профил " + g.pr + "×" + g.pr;
-    return [
-      { part:"Плот — тава", mat:"Лист инокс 1.5 мм", size:fmt(g.blankW) + " × " + fmt(g.blankD), qty:1,
-        note:"Готов " + g.L + " × " + g.D + " мм, кант " + g.e + " мм надолу на 4-те страни, без обратно огъване (ляга върху рамката). Изрези в ъглите " + fmt(g.e - 2) + " × " + fmt(g.e - 2) + " мм." },
-      { part:"Крак", mat:t, size:fmt(g.legLen), qty:4, note:"До долната страна на плота; на " + g.fg + " мм от ръба на тавата (рамката влиза в нея). Отдолу — регулируеми крачета." },
-      { part:"Средна стойка", mat:t, size:fmt(g.postLen), qty:4, note:"Отпред и отзад, между долната и горната царга; на " + fmt(g.sec) + " мм светло от краката (секция за GN 1/1)." },
-      { part:"Царга по дължината — горе", mat:t, size:fmt(g.lenX), qty:2, note:"Отпред и отзад, под плота, между краката." },
-      { part:"Царга по дълбочината — горе", mat:t, size:fmt(g.lenZ), qty:2, note:"Отляво и отдясно, под плота, между предния и задния крак." },
-      { part:"Рамка долу — по дължината", mat:t, size:fmt(g.lenX), qty:2, note:"Отпред и отзад, на " + fmt(g.railH) + " мм от пода (долен ръб); средните стойки стъпват на нея." },
-      { part:"Рамка долу — по дълбочината", mat:t, size:fmt(g.lenZ), qty:2, note:"Отляво и отдясно, на " + fmt(g.railH) + " мм от пода." },
-      { part:"Винкел за GN", mat:"Винкел " + g.an + "×" + g.an, size:fmt(g.lenZ), qty:2 * 2 * g.lv,
-        note:"По 2 на ниво в секция (2 секции × " + g.lv + " нива). Горната страна на " + g.lvY.map(y => fmt(y)).join(", ") + " мм от пода (първото — " + fmt(g.first) + " мм под горната царга, през " + fmt(g.pitch) + " мм); хоризонталното рамо — навътре в секцията." },
-      { part:"Регулируеми крачета", mat:"Окомплектовка", size:"—", qty:4, note:"" }
-    ];
+    const g = cstandGeo(p), t = "Профил " + g.pr + "×" + g.pr, rows = [];
+    if(g.open){
+      rows.push({ part:"Горна рамка — по дължината", mat:t, size:fmt(g.L), qty:2, note:"Отпред и отзад, по целия габарит; краищата — на 45° (ъглите на рамката на фаска)." });
+      rows.push({ part:"Горна рамка — по дълбочината", mat:t, size:fmt(g.D), qty:2, note:"Отляво и отдясно, по целия габарит; краищата — на 45°." });
+      rows.push({ part:"Перо (ъглово)", mat:"Лист инокс 1.5 мм", size:fmt(2 * g.peroW) + " × " + fmt(g.pr + g.peroH), qty:4,
+        note:"Огъва се на 90° по средата (2 крила по " + fmt(g.peroW) + " мм); заварява се отвън на ъгъла на горната рамка, " + fmt(g.peroH) + " мм над нея — държи крачето на конвектомата." });
+    } else rows.push({ part:"Плот — тава", mat:"Лист инокс 1.5 мм", size:fmt(g.blankW) + " × " + fmt(g.blankD), qty:1,
+        note:"Готов " + g.L + " × " + g.D + " мм, кант " + g.e + " мм надолу на 4-те страни, без обратно огъване (ляга върху рамката). Изрези в ъглите " + fmt(g.e - 2) + " × " + fmt(g.e - 2) + " мм." });
+    rows.push({ part:"Крак", mat:t, size:fmt(g.legLen), qty:4, note:g.open ? "От пода до горната рамка (под ъгъла ѝ). Отдолу — регулируеми крачета." : "До долната страна на плота; на " + g.fg + " мм от ръба на тавата (рамката влиза в нея). Отдолу — регулируеми крачета." });
+    rows.push({ part:"Средна стойка", mat:t, size:fmt(g.postLen), qty:g.single ? 2 : 4, note:"Отпред и отзад, между долната спънка и горната рамка; на " + fmt(g.secReal) + " мм светло от краката (секция за GN 1/1)" +
+      (g.single ? " — една обща по средата (2 отделни не се събират в " + g.L + " мм с профил " + g.pr + "×" + g.pr + "); винкели от двете ѝ страни." : ".") });
+    if(!g.open){
+      rows.push({ part:"Царга по дължината — горе", mat:t, size:fmt(g.lenX), qty:2, note:"Отпред и отзад, под плота, между краката." });
+      rows.push({ part:"Царга по дълбочината — горе", mat:t, size:fmt(g.lenZ), qty:2, note:"Отляво и отдясно, под плота, между предния и задния крак." });
+    }
+    rows.push({ part:"Долна спънка — по дължината", mat:t, size:fmt(g.lenX), qty:2, note:"Отпред и отзад, на " + fmt(g.railH) + " мм от пода (долен ръб) — под най-долната тава; средните стойки стъпват на нея." });
+    rows.push({ part:"Долна спънка — по дълбочината", mat:t, size:fmt(g.lenZ), qty:2, note:"Отляво и отдясно, на " + fmt(g.railH) + " мм от пода." });
+    rows.push({ part:"Винкел за GN", mat:"Винкел " + g.an + "×" + g.an, size:fmt(g.lenZ), qty:2 * 2 * g.lv,
+      note:"По 2 на ниво в секция (2 секции × " + g.lv + " нива). Горната страна на " + g.lvY.map(y => fmt(y)).join(", ") + " мм от пода (първото — " + fmt(g.first) + " мм под горната рамка, през " + fmt(g.pitch) + " мм); хоризонталното рамо — навътре в секцията." });
+    rows.push({ part:"Регулируеми крачета", mat:"Окомплектовка", size:"—", qty:4, note:"" });
+    return rows;
   }
+  // цена на метър профил по размера (30×30 — от настройките; 40×40 — PRICE.tube40M)
+  const tubeMOf = pr => pr >= 40 ? PRICE.tube40M : PRICE.tubeM;
+  function cstandPrice(p){
+    const g = cstandGeo(p), wcm = 2 * g.pr / 10;   // шев = половин обиколка на профила (30×30 → 6 см, 40×40 → 8 см)
+    const np = g.single ? 2 : 4;
+    const m = g.open ? (2 * g.L + 2 * g.D + 4 * g.legLen + np * g.postLen + 2 * g.lenX + 2 * g.lenZ) / 1000 : (4 * g.legLen + np * g.postLen + 4 * g.lenX + 4 * g.lenZ) / 1000;
+    const mA = 4 * g.lv * g.lenZ / 1000, tubeJ = 16 + 2 * np, angJ = 4 * g.lv * 2;
+    const lines = [];
+    if(g.open){ const a = 4 * 2 * g.peroW * (g.pr + g.peroH) / 1e6; lines.push(["Лист 1.5 мм — 4 пера", fmt(a * 1e4) + " дм² × " + PRICE.sheetM2 + " €/м²", a * PRICE.sheetM2]); }
+    else { const sh = blankCost(g.blankW, g.blankD); lines.push(["Лист 1.5 мм — плот", fmt(g.blankW) + " × " + fmt(g.blankD) + (sh.t ? " от лист " + sh.t.W + "×" + sh.t.H + (sh.f > PRICE.fullSheetAt ? " (цял)" : " (" + Math.round(sh.f * 100) + "%)") : ""), sh.c]); }
+    lines.push(["Профил " + g.pr + "×" + g.pr, fmt(m) + " м × " + tubeMOf(g.pr).toFixed(2) + " €/м", m * tubeMOf(g.pr)],
+               ["Винкел " + g.an + "×" + g.an, fmt(mA) + " м × " + PRICE.angleM.toFixed(2) + " €/м", mA * PRICE.angleM],
+               ["Регулируеми крачета", "4 × " + PRICE.capEach.toFixed(2) + " €", 4 * PRICE.capEach]);
+    const labour = [["Заварки — профил", tubeJ + " шева × " + fmt(wcm) + " см × " + PRICE.weldPerCm.toFixed(2) + " €", tubeJ * wcm * PRICE.weldPerCm],
+                    ["Заварки — винкели", angJ + " края × " + PRICE.weldAngleCm + " см × " + PRICE.weldPerCm.toFixed(2) + " €", angJ * PRICE.weldAngleCm * PRICE.weldPerCm]];
+    if(g.open) labour.push(["Заварки — пера", "4 × 2 шева × 4 см × " + PRICE.weldPerCm.toFixed(2) + " €", 4 * 2 * 4 * PRICE.weldPerCm], ["Огъвания — пера", "4 × " + PRICE.bend.toFixed(2) + " €", 4 * PRICE.bend]);
+    else labour.push(["Огъвания — плот", "4 × " + PRICE.bend.toFixed(2) + " €", 4 * PRICE.bend]);
+    const mat = lines.reduce((a, l) => a + l[2], 0), lab = labour.reduce((a, l) => a + l[2], 0);
+    return { lines, labour, client:mat * (1 + PRICE.markupPct / 100) + lab, cost:mat + lab };
+  }
+  function cstandHtml(p){
+    const g = cstandGeo(p), v = cstandViews(p), rows = cstandRows(p);
+    const m30 = rows.filter(r => /^Профил/.test(r.mat)).reduce((a, r) => a + (+r.size || 0) * r.qty, 0) / 1000, mA = 4 * g.lv * g.lenZ / 1000;
+    const warn = [!g.ok ? "Размерите не стават — проверете дължината, секциите и височината." : "",
+      !g.lowOk ? "Тавата на най-долното ниво опира в долната спънка — намалете нивата или разстоянието между тях." : "",
+      g.railH < g.minRail ? "Долната спънка е на " + fmt(g.railH) + " мм от пода — по-ниско от " + g.minRail + " мм (крачетата)." : "",
+      g.open && g.pr < 40 ? "С перата профилът трябва да е 40×40 — иначе крачето на конвектомата не стъпва цяло на рамката." : ""].filter(Boolean);
+    // стандарт: колко нива при каква височина (с тези настройки — първо ниво, стъпка, тава, профил)
+    const std = [500, 560, 600, 650, 700, 750, 800, 850, 900].map(H => { const s = cstandGeo(Object.assign({}, p, { H, levels:0, railH:0 })); return [H, s.lv, s.railH, s.lvY[s.lv - 1]]; });
+    const both = ["tray", "frame"].map(tp => { const q = Object.assign({}, p, { top:tp, prof:tp === "frame" ? Math.max(40, +p.prof || 0) : (+p.prof || 30) }); return [tp, cstandPrice(q), cstandGeo(q)]; });
+    const e = v2 => v2.toFixed(2) + " €";
+    return '<div class="card rdycard"><h2>Стойка за конвектомат' + (g.open ? ' — отворена рамка с пера' : ' — с плот') + '</h2>' +
+      '<div class="printsum"><b>' + g.L + ' × ' + g.D + ' × ' + g.H + ' мм</b> · рамка и крака от профил ' + g.pr + '×' + g.pr + ' · ' +
+        (g.open ? 'отгоре — отворена рамка, <b>4 пера</b> в ъглите (' + fmt(g.peroH) + ' мм над рамката)' : 'плот — тава от лист 1.5 мм с кант ' + g.e + ' мм') + ' · ' +
+        '<b>2 секции за GN 1/1</b> по ' + fmt(g.secReal) + ' мм светло' + (g.single ? ' (една обща средна стойка)' : '') + ', по <b>' + g.lv + ' нива</b>' + (+p.levels > 0 ? '' : ' (колкото се събират)') + ' през ' + fmt(g.pitch) + ' мм, първото на ' + fmt(g.first) + ' мм под рамката · долна спънка на <b>' + fmt(g.railH) + ' мм</b>' + (+p.railH > 0 ? '' : ' (под най-долната тава)') + '</div>' +
+      warn.map(w => '<div class="warnbox">⚠ ' + esc(w) + '</div>').join("") +
+      '<div class="rdy3d">' + cstandSvg(p) + '</div><div class="rdyviews">' + v.front + v.side + '</div>' +
+      '<h3>Стандарт — нива по височина</h3><div class="muted">Със същите настройки: първо ниво ' + fmt(g.first) + ' мм под рамката, стъпка ' + fmt(g.pitch) + ' мм, тава GN ' + fmt(g.trayD) + ' мм дълбока, спънка поне ' + g.minRail + ' мм от пода.</div>' +
+      '<div class="tw"><table class="cut"><thead><tr><th>Височина (мм)</th><th>Нива (тави на секция)</th><th>Тави общо</th><th>Долна спънка от пода</th><th>Най-долно ниво</th></tr></thead><tbody>' +
+        std.map(([H, lv, rh, low]) => '<tr' + (H === g.H ? ' style="font-weight:700"' : '') + '><td>' + H + '</td><td class="q">' + lv + '</td><td class="q">' + (2 * lv) + '</td><td class="size">' + fmt(rh) + '</td><td class="size">' + fmt(low) + '</td></tr>').join("") + '</tbody></table></div></div>' +
+      readyCutCard("Стойка за конвектомат",
+        '<h3>Детайли за рязане</h3><div class="tw"><table class="cut"><thead><tr><th>Детайл</th><th>Материал</th><th>Размер (мм)</th><th>Бр.</th><th>Бележка</th></tr></thead><tbody>' +
+          rows.map(r => '<tr><td><b>' + esc(r.part) + '</b></td><td>' + esc(r.mat) + '</td><td class="size">' + esc(r.size) + '</td><td class="q">' + r.qty + '</td><td>' + esc(r.note) + '</td></tr>').join("") + '</tbody></table></div>' +
+        readyBarsHtml("Профил " + g.pr + "×" + g.pr, [].concat(g.open ? [].concat(rdyPieces(2, g.L, "рамка дълж."), rdyPieces(2, g.D, "рамка дълб.")) : [].concat(rdyPieces(2, g.lenX, "царга дълж."), rdyPieces(2, g.lenZ, "царга дълб.")),
+          rdyPieces(4, g.legLen, "крак"), rdyPieces(g.single ? 2 : 4, g.postLen, "стойка"), rdyPieces(2, g.lenX, "спънка дълж."), rdyPieces(2, g.lenZ, "спънка дълб."))) +
+        readyBarsHtml("Винкел " + g.an + "×" + g.an, rdyPieces(4 * g.lv, g.lenZ, "винкел")) +
+        (g.open ? '' : '<h3>Схема на огъванията — плот (тава)</h3><div class="schemes">' + foldSvg({ title:"Плот — тава", qty:1, plateL:g.L, plateD:g.D, E:g.e, R:0, backUp:false, splashH:0, hem:0, hemFront:false,
+          backFlat:g.e - 2, leg:0, blankW:g.blankW, blankD:g.blankD, cut:4 }) + '</div>')) +
+      (() => { const pp = cstandPrice(p);
+        return readyPriceHtml(pp.lines, pp.labour, "Профил и винкел — по метър (прът 6 м: 30×30 — " + (PRICE.tubeM * 6).toFixed(0) + " €, 40×40 — " + (PRICE.tube40M * 6).toFixed(0) + " € (приета), винкел — " + (PRICE.angleM * 6).toFixed(0) + " €); шев = половин обиколка на профила; крачетата — колкото тапичка (" + PRICE.capEach + " €).") +
+          '<div class="card noprint"><h2>Сравнение: плот или отворена рамка с пера</h2><div class="tw"><table class="cut"><thead><tr><th>Вариант</th><th>Профил</th><th>Материали</th><th>Труд</th><th>Цена за клиента</th><th>Себестойност</th></tr></thead><tbody>' +
+          both.map(([tp, q, gg]) => { const mat = q.lines.reduce((a, l) => a + l[2], 0), lab = q.labour.reduce((a, l) => a + l[2], 0);
+            return '<tr' + ((tp === "frame") === g.open ? ' style="font-weight:700"' : '') + '><td>' + (tp === "frame" ? "Отворена рамка с 4 пера" : "С плот (тава 1.5 мм)") + '</td><td>' + gg.pr + '×' + gg.pr + '</td><td class="q">' + e(mat) + '</td><td class="q">' + e(lab) + '</td><td class="q">' + e(q.client) + '</td><td class="q">' + e(q.cost) + '</td></tr>'; }).join("") +
+          '</tbody></table></div><div class="muted" style="margin-top:6px">Двата варианта — със същите размери и нива; рамката с пера е с профил 40×40.</div></div>'; })();
+  }
+  // 3D: само правоъгълни кутии — подредени „отзад напред“ (кутия, която е изцяло зад/под/вляво от друга, се рисува първа)
+  // 2D изгледи (мм): отпред — секциите, стойките, нивата; отстрани — дълбочината и винкелите
   /* ---------- цената на готово изделие — по стандартната формула (както масите) ----------
      материали × (1 + надценка%) + трудът без надценка (заварки, огъвания). Показва се на екрана, не се печата (за цеха). */
   function readyPriceHtml(lines, labour, note){
@@ -4060,17 +4147,6 @@
       .map(t => { const f = w * h / (t.W * t.H); return { t, f, c:f > PRICE.fullSheetAt ? t.pr : f * t.pr }; }).sort((a, b) => a.c - b.c);
     return opts.length ? opts[0] : { t:null, f:0, c:w * h / 1e6 * PRICE.sheetM2 };
   }
-  function cstandPrice(p){
-    const g = cstandGeo(p), m30 = (4 * g.legLen + 4 * g.postLen + 4 * g.lenX + 4 * g.lenZ) / 1000, mA = 4 * g.lv * g.lenZ / 1000, sh = blankCost(g.blankW, g.blankD);
-    const tubeJ = 8 + 8 + 4 * 2, angJ = 4 * g.lv * 2;   // царги горе и долу (по 2 края), стойките (по 2 края); винкелите — по 2 края
-    return { lines:[["Лист 1.5 мм — плот", fmt(g.blankW) + " × " + fmt(g.blankD) + (sh.t ? " от лист " + sh.t.W + "×" + sh.t.H + (sh.f > PRICE.fullSheetAt ? " (цял)" : " (" + Math.round(sh.f * 100) + "%)") : ""), sh.c],
-                    ["Профил " + g.pr + "×" + g.pr, fmt(m30) + " м × " + (PRICE.tubeM).toFixed(2) + " €/м", m30 * PRICE.tubeM],
-                    ["Винкел " + g.an + "×" + g.an, fmt(mA) + " м × " + (PRICE.angleM).toFixed(2) + " €/м", mA * PRICE.angleM],
-                    ["Регулируеми крачета", "4 × " + PRICE.capEach.toFixed(2) + " €", 4 * PRICE.capEach]],
-             labour:[["Заварки — профил", tubeJ + " шева × " + PRICE.weldTubeCm + " см × " + PRICE.weldPerCm.toFixed(2) + " €", tubeJ * PRICE.weldTubeCm * PRICE.weldPerCm],
-                     ["Заварки — винкели", angJ + " края × " + PRICE.weldAngleCm + " см × " + PRICE.weldPerCm.toFixed(2) + " €", angJ * PRICE.weldAngleCm * PRICE.weldPerCm],
-                     ["Огъвания", "4 × " + PRICE.bend.toFixed(2) + " €", 4 * PRICE.bend]] };
-  }
   /* ---------- разкрой за майсторите на готово изделие: рязане по пръти (6 м) за всеки профил + схеми на огъване ---------- */
   function readyBarsHtml(title, pieces){
     const r = packBars(pieces, S.tubeStock, S.kerf), used = pieces.reduce((a, p) => a + p.len, 0);
@@ -4083,26 +4159,6 @@
   const rdyPieces = (n, len, label) => Array.from({ length:n }, () => ({ len, label }));
   // втората част — на нова страница при печат (както документа на поръчките)
   const readyCutCard = (title, inner) => '<div class="card rdycut"><h2>' + esc(title) + ' — разкрой за майсторите</h2>' + inner + '</div>';
-  function cstandHtml(p){
-    const g = cstandGeo(p), v = cstandViews(p), rows = cstandRows(p);
-    const m30 = (4 * g.legLen + 4 * g.postLen + 4 * g.lenX + 4 * g.lenZ) / 1000, mA = 4 * g.lv * g.lenZ / 1000;
-    const warn = [!g.ok ? "Размерите не стават — проверете дължината, секциите и височината." : "", !g.lowOk ? "Най-долното ниво винкели опира в долната рамка — намалете нивата или разстоянието между тях." : ""].filter(Boolean);
-    return '<div class="card rdycard"><h2>Стойка за конвектомат</h2>' +
-      '<div class="printsum"><b>' + g.L + ' × ' + g.D + ' × ' + g.H + ' мм</b> · рамка и крака от профил ' + g.pr + '×' + g.pr + ' · плот — тава от лист 1.5 мм с кант ' + g.e + ' мм · ' +
-        '<b>2 секции за GN 1/1</b> по ' + fmt(g.sec) + ' мм светло, по <b>' + g.lv + ' нива</b> през ' + fmt(g.pitch) + ' мм · долна рамка на ' + fmt(g.railH) + ' мм</div>' +
-      warn.map(w => '<div class="warnbox">⚠ ' + esc(w) + '</div>').join("") +
-      '<div class="rdy3d">' + cstandSvg(p) + '</div><div class="rdyviews">' + v.front + v.side + '</div>' +
-
-      '<div class="printsum" style="margin-top:8px">Общо профил ' + g.pr + '×' + g.pr + ': <b>' + fmt(m30) + ' м</b> · винкел ' + g.an + '×' + g.an + ': <b>' + fmt(mA) + ' м</b> (' + (4 * g.lv) + ' бр.) · лист: 1 заготовка ' + fmt(g.blankW) + ' × ' + fmt(g.blankD) + ' мм</div></div>' +
-      readyCutCard("Стойка за конвектомат",
-        '<h3>Детайли за рязане</h3><div class="tw"><table class="cut"><thead><tr><th>Детайл</th><th>Материал</th><th>Размер (мм)</th><th>Бр.</th><th>Бележка</th></tr></thead><tbody>' +
-          rows.map(r => '<tr><td><b>' + esc(r.part) + '</b></td><td>' + esc(r.mat) + '</td><td class="size">' + esc(r.size) + '</td><td class="q">' + r.qty + '</td><td>' + esc(r.note) + '</td></tr>').join("") + '</tbody></table></div>' +
-        readyBarsHtml("Профил " + g.pr + "×" + g.pr, [].concat(rdyPieces(4, g.legLen, "крак"), rdyPieces(4, g.postLen, "стойка"), rdyPieces(4, g.lenX, "царга дълж."), rdyPieces(4, g.lenZ, "царга дълб."))) +
-        readyBarsHtml("Винкел " + g.an + "×" + g.an, rdyPieces(4 * g.lv, g.lenZ, "винкел")) +
-        '<h3>Схема на огъванията — плот (тава)</h3><div class="schemes">' + foldSvg({ title:"Плот — тава", qty:1, plateL:g.L, plateD:g.D, E:g.e, R:0, backUp:false, splashH:0, hem:0, hemFront:false,
-          backFlat:g.e - 2, leg:0, blankW:g.blankW, blankD:g.blankD, cut:4 }) + '</div>') +
-      (() => { const pp = cstandPrice(p); return readyPriceHtml(pp.lines, pp.labour, "Профил и винкел — по метър (прът 6 м: " + (PRICE.tubeM * 6).toFixed(0) + " € / " + (PRICE.angleM * 6).toFixed(0) + " €)" + (g.pr !== 30 ? "; цената на профила е тази за 30×30" : "") + "; крачетата — колкото тапичка (" + PRICE.capEach + " €)."); })();
-  }
 
   $("rdyPick").addEventListener("change", e => { RDY_KEY = e.target.value; RDY = rdyDefaults(RDY_KEY); renderReady(); });
   $("rdyReset").addEventListener("click", () => { RDY = rdyDefaults(RDY_KEY); renderReady(); });
