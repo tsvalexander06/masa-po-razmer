@@ -176,12 +176,11 @@
     </div>
     <div class="f-cstandBox" hidden>
       <h3>Стойка за конвектомат</h3>
-      <div class="row">
-        <div><label>Дължина <span class="hint">(мм)</span></label><input type="number" class="f-csL" value="840" min="500" max="1400" step="10"></div>
-        <div><label>Дълбочина <span class="hint">(мм)</span></label><input type="number" class="f-csD" value="700" min="500" max="1000" step="10"></div>
-      </div>
-      <label>Височина <span class="hint">(мм)</span></label>
-      <input type="number" class="f-csH" value="700" min="400" max="1000" step="10">
+      <p class="info">Размер <b>840 × 700 мм</b> (дължина × дълбочина).</p>
+      <label>Височина</label>
+      <select class="f-csHsel"><option value="550">550 мм</option><option value="700" selected>700 мм</option><option value="900">900 мм</option><option value="custom">друга височина</option></select>
+      <div class="f-csHbox"><label>Височина <span class="hint">(мм, 400–1000)</span></label>
+        <input type="number" class="f-csH" value="700" min="400" max="1000" step="10"></div>
       <label>Отделения за тави GN 1/1</label>
       <select class="f-csSec"><option value="2">2 — отляво и отдясно</option><option value="1">1 — само от едната страна</option></select>
       <div class="f-csSideBox"><label>Отделението е</label>
@@ -232,7 +231,7 @@
   const isTableCard = t => !t.kind || t.kind === "table";
   function applyTemplate(t, tp){
     t.kind = tp && tp.rack ? "rack" : tp && tp.cstand ? "cstand" : "table";
-    if(t.kind === "cstand"){ const q = s => t.card.querySelector(s); q('.f-csSec').value = String(tp.cstand.sections); q('.f-csQty').value = 1;
+    if(t.kind === "cstand"){ const q = s => t.card.querySelector(s); q('.f-csSec').value = String(tp.cstand.sections); q('.f-csQty').value = 1; q('.f-csHsel').value = "700";
       t.tpl = tp; t.picked = true; showTplState(t); renderAll(); q('.tplChosen').scrollIntoView({ behavior:"smooth", block:"start" }); return; }
     if(t.kind === "rack"){ t.card.querySelector('.f-rackQty').value = 1; t.tpl = tp; t.picked = true; showTplState(t); renderAll();
       t.card.querySelector('.tplChosen').scrollIntoView({ behavior:"smooth", block:"start" }); return; }
@@ -745,7 +744,8 @@
       { const rk = t.kind === "rack", cs = t.kind === "cstand"; t.card.querySelector('.f-tableFields').hidden = rk || cs; t.card.querySelector('.f-rackBox').hidden = !rk; t.card.querySelector('.f-cstandBox').hidden = !cs; }
       if(t.kind === "cstand"){   // стойка за конвектомат: размери, 1 или 2 отделения; нивата — колкото тави се събират
         const q = s => t.card.querySelector(s), num = (s, a, b, d) => Math.max(a, Math.min(b, Math.round(+q(s).value || d)));
-        const v = { kind:"cstand", top:"tray", L:num('.f-csL', 500, 1400, 840), D:num('.f-csD', 500, 1000, 700), H:num('.f-csH', 400, 1000, 700),
+        const hs = q('.f-csHsel').value, custom = hs === "custom"; q('.f-csHbox').style.display = custom ? "" : "none";   // размерът е стандартен 840 × 700; височина 550 / 700 / 900 или друга
+        const v = { kind:"cstand", top:"tray", L:840, D:700, H:custom ? num('.f-csH', 400, 1000, 700) : +hs,
           sections:q('.f-csSec').value === "1" ? 1 : 2, side:q('.f-csSide').value === "right" ? "right" : "left", qty:num('.f-csQty', 1, 20, 1) };
         const g = cstandGeo(v); t.vals = v;
         q('.f-csSideBox').style.display = v.sections === 1 ? "" : "none";
@@ -753,7 +753,7 @@
         q('.f-csInfo').textContent = g.lv + (g.lv === 1 ? " ниво" : " нива") + " — " + g.lv + " тави GN 1/1 в отделение" + (g.nSec === 2 ? " (общо " + 2 * g.lv + ")" : "") +
           " · отделение " + rf(g.secReal) + " мм светло · долна спънка на " + rf(g.railH) + " мм · плот — тава от инокс 1.5 мм, рамка и крака от профил 30×30, регулируеми крачета.";
         const need = v.sections === 2 ? Math.ceil((4 * g.fg + 4 * g.pr + 2 * g.sec) / 10) * 10 : Math.ceil((2 * g.fg + 3 * g.pr + g.sec) / 10) * 10;
-        t.problems = g.ok ? [] : [v.L < need ? "За " + (v.sections === 2 ? "2 отделения" : "1 отделение") + " за тави GN 1/1 дължината трябва да е поне " + need + " мм." : "Височината е малка — не се събира нито едно ниво с тави."];
+        t.problems = g.ok ? [] : [v.L < need ? "За " + (v.sections === 2 ? "2 отделения" : "1 отделение") + " за тави GN 1/1 дължината трябва да е поне " + need + " мм." : "Височината е малка — не се събира нито едно ниво с тави (поне ~400 мм)."];
         { const box = q('.f-errors'); box.hidden = !t.problems.length; box.innerHTML = t.problems.length ? '<b>Стойката не може да се направи така:</b><ul>' + t.problems.map(x => '<li>' + esc(x) + '</li>').join("") + '</ul>' : ""; }
         t.specText = "🔧 СТОЙКА ЗА КОНВЕКТОМАТ\n──────────────\nРазмер:     " + v.L + " × " + v.D + " × " + v.H + " мм\nОтделения:  " + (v.sections === 2 ? "2 (отляво и отдясно)" : "1 (" + (v.side === "right" ? "отдясно" : "отляво") + ")") +
           "\nНива:       " + g.lv + " (тави GN 1/1 в отделение)\nПлот:       тава от инокс 1.5 мм\nРамка:      профил 30 × 30\nБрой:       " + v.qty + "\n";
