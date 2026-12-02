@@ -516,8 +516,10 @@
   function shelvSvg(p, opt){
     opt = opt || {}; const g = shelvGeo(p), boxes = [];
     const B = (x, y, z, w, h, d, kind) => { if(w > 0.1 && h > 0.1 && d > 0.1) boxes.push({ x0:x, y0:y, z0:z, x1:x + w, y1:y + h, z1:z + d, kind }); };
-    g.legsX.forEach(x => g.legsZ.forEach(z => B(x, 0, z, g.pr, g.H, g.pr, "leg")));
-    g.tops.forEach(y => { B(g.pr, y - g.e, 0, g.half - 1.5 * g.pr, g.e, g.D, "sh"); B(g.half + g.pr / 2, y - g.e, 0, g.half - 1.5 * g.pr, g.e, g.D, "sh"); });   // половинките — между краката
+    // половинките стигат до края и се срещат по средата (без празнина); краката минават през изрезите в ъглите → краката — на парчета между рафтовете
+    g.tops.forEach(y => { B(0, y - g.e, 0, g.half, g.e, g.D, "sh"); B(g.half, y - g.e, 0, g.half, g.e, g.D, "sh"); });
+    const cuts = [0]; g.tops.forEach(y => cuts.push(y - g.e, y)); cuts.push(g.H);
+    g.legsX.forEach(x => g.legsZ.forEach(z => { for(let i = 0; i < cuts.length; i += 2) B(x, cuts[i], z, g.pr, Math.min(g.H, cuts[i + 1]) - cuts[i], g.pr, "leg"); }));
     const P = (x, y, z) => ({ x:(x - z) * 0.866, y:(x + z) * 0.5 - y });
     boxes.forEach(b => { const v = [[b.x0, b.y0, b.z0], [b.x1, b.y0, b.z0], [b.x0, b.y1, b.z0], [b.x0, b.y0, b.z1], [b.x1, b.y1, b.z0], [b.x1, b.y0, b.z1], [b.x0, b.y1, b.z1], [b.x1, b.y1, b.z1]].map(q => P(...q));
       b.bb = [Math.min(...v.map(q => q.x)), Math.min(...v.map(q => q.y)), Math.max(...v.map(q => q.x)), Math.max(...v.map(q => q.y))]; });
@@ -4375,8 +4377,8 @@
     };
     const M = "#dbe4ee", S2 = "#c7d2fe";
     const front = view(g.L, g.H, d => {
+      g.tops.forEach(y => { d.rect(0, y - g.e, g.half, g.e, S2); d.rect(g.half, y - g.e, g.half, g.e, S2); });   // половинките — до края, срещат се по средата
       g.legsX.forEach(x => d.rect(x, 0, g.pr, g.H, M));
-      g.tops.forEach(y => { d.rect(g.pr, y - g.e, g.half - 1.5 * g.pr, g.e, S2); d.rect(g.half + g.pr / 2, y - g.e, g.half - 1.5 * g.pr, g.e, S2); });
       d.hd(0, g.half, d.floor + 30, fmt(g.half) + " (половинка)", 11); d.hd(g.half, g.L, d.floor + 30, fmt(g.half), 11);
       d.hd(0, g.L, d.floor + 64, g.L + " — дължина");
       d.vd(0, g.H, d.padL - 50, g.H + " вис.", -1); d.vd(0, g.tops[0], d.padL - 12, fmt(g.tops[0]), -1);
@@ -4384,8 +4386,8 @@
       g.tops.forEach((y, i) => { if(i + 1 < g.tops.length) d.vd(y, g.tops[i + 1] - g.e, xr, fmt(g.tops[i + 1] - g.e - y) + " светло", 1); });
     }, "Изглед отпред — " + g.n + " рафта от по 2 половинки, 6 крака (чифт по средата); височините са до горната страна на рафтовете");
     const side = view(g.D, g.H, d => {
-      g.legsZ.forEach(z => d.rect(z, 0, g.pr, g.H, M));
       g.tops.forEach(y => d.rect(0, y - g.e, g.D, g.e, S2));
+      g.legsZ.forEach(z => d.rect(z, 0, g.pr, g.H, M));
       d.hd(0, g.D, d.floor + 64, g.D + " — дълбочина"); d.vd(g.tops[0] - g.e, g.tops[0], d.padL - 12, g.e + " кант", -1);
     }, "Изглед отстрани");
     return { front, side };

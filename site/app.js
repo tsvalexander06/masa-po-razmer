@@ -1532,8 +1532,10 @@
   function shelvSvg(p, opt){
     opt = opt || {}; const g = shelvGeo(p), boxes = [];
     const B = (x, y, z, w, h, d, kind) => { if(w > 0.1 && h > 0.1 && d > 0.1) boxes.push({ x0:x, y0:y, z0:z, x1:x + w, y1:y + h, z1:z + d, kind }); };
-    g.legsX.forEach(x => g.legsZ.forEach(z => B(x, 0, z, g.pr, g.H, g.pr, "leg")));
-    g.tops.forEach(y => { B(g.pr, y - g.e, 0, g.half - 1.5 * g.pr, g.e, g.D, "sh"); B(g.half + g.pr / 2, y - g.e, 0, g.half - 1.5 * g.pr, g.e, g.D, "sh"); });   // половинките — между краката
+    // половинките стигат до края и се срещат по средата (без празнина); краката минават през изрезите в ъглите → краката — на парчета между рафтовете
+    g.tops.forEach(y => { B(0, y - g.e, 0, g.half, g.e, g.D, "sh"); B(g.half, y - g.e, 0, g.half, g.e, g.D, "sh"); });
+    const cuts = [0]; g.tops.forEach(y => cuts.push(y - g.e, y)); cuts.push(g.H);
+    g.legsX.forEach(x => g.legsZ.forEach(z => { for(let i = 0; i < cuts.length; i += 2) B(x, cuts[i], z, g.pr, Math.min(g.H, cuts[i + 1]) - cuts[i], g.pr, "leg"); }));
     const P = (x, y, z) => ({ x:(x - z) * 0.866, y:(x + z) * 0.5 - y });
     boxes.forEach(b => { const v = [[b.x0, b.y0, b.z0], [b.x1, b.y0, b.z0], [b.x0, b.y1, b.z0], [b.x0, b.y0, b.z1], [b.x1, b.y1, b.z0], [b.x1, b.y0, b.z1], [b.x0, b.y1, b.z1], [b.x1, b.y1, b.z1]].map(q => P(...q));
       b.bb = [Math.min(...v.map(q => q.x)), Math.min(...v.map(q => q.y)), Math.max(...v.map(q => q.x)), Math.max(...v.map(q => q.y))]; });
