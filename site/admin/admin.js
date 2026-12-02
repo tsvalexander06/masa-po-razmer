@@ -218,7 +218,7 @@
     return { mat, tube, weld, bend, caps, buy, base:mat+tube, labour:weld+bend };   // base (материали) — с надценка; трудът — без
   }
   function priceFor(order){
-    if(!order||!((order.tables||[]).length||(order.racks||[]).length||(order.cstands||[]).length)) return null;
+    if(!order||!((order.tables||[]).length||(order.racks||[]).length||(order.cstands||[]).length||(order.shelvs||[]).length)) return null;
     const m=1+PRICE.markupPct/100; let total=0; const lines=[];
     (order.tables||[]).forEach((t,i)=>{ const q=t.qty||1, pp=priceParts(t), per=(pp.base+pp.caps)*m + pp.labour + pp.buy;   // заварките и готовата мивка — без надценка
       total+=per*q; lines.push({label:"Маса "+(i+1)+(q>1?" × "+q:""), amount:per*q}); });
@@ -226,6 +226,8 @@
       total+=per*q; lines.push({label:"Стойка за тави"+(q>1?" × "+q:""), amount:per*q}); });
     (order.cstands||[]).forEach(r=>{ const q=Math.max(1,Math.round(+r.qty||1)), per=cstandClient(r).client;   // стойка за конвектомат
       total+=per*q; lines.push({label:"Стойка за конвектомат"+(q>1?" × "+q:""), amount:per*q}); });
+    (order.shelvs||[]).forEach(r=>{ const q=Math.max(1,Math.round(+r.qty||1)), per=shelvClient(r).client;   // стелаж
+      total+=per*q; lines.push({label:"Стелаж"+(q>1?" × "+q:""), amount:per*q}); });
     const pc=promoOf(order.promo);
     if(pc){ const d=total*pc.pct/100; lines.push({label:"Отстъпка "+pc.pct+"% (промокод "+pc.code+")", amount:-d}); total-=d;
       return { total, currency:"€", lines, promo:pc.code, discountPct:pc.pct, discount:d }; }
@@ -470,6 +472,101 @@
   }
   function cstandClient(r){ const q = cstandPrice(Object.assign({}, CSTAND_STD, r || {})), m = 1 + PRICE.markupPct / 100;
     const mat = q.lines.reduce((a, l) => a + l[2], 0), lab = q.labour.reduce((a, l) => a + l[2], 0); return { mat, lab, base:mat, labour:lab, client:mat * m + lab }; }
+  /* ===== СТЕЛАЖ — ДРЪЖ ИДЕНТИЧНО в app.js и admin/admin.js =====
+     6 крака от профил 30×30 (по чифт в краищата и по средата); всеки рафт е от 2 половинки — тави от лист с кант надолу и сгъвка навътре,
+     заварени между краката (изрези в ъглите около краката). Най-долният рафт — на bottom мм, другите — през clear мм светло, докато се събират
+     под височината. Размерът е такъв, че заготовките да се режат от листа без фира (2360 × 550 → по 4 половинки на лист 2500 × 1250). */
+  const SHELV_STD = { L:2360, D:550, H:1800, bottom:450, clear:350, prof:30, edge:30, ret:12, topShelf:"no" };
+  function shelvGeo(p){
+    const n = (k, d) => { const v = +p[k]; return isFinite(v) && v > 0 ? v : d; };
+    const L = n("L", 2360), D = n("D", 550), H = n("H", 1800), pr = n("prof", 30), e = n("edge", 30), r = n("ret", 12), bottom = n("bottom", 450), clear = n("clear", 350);
+    const f = e + Math.max(0, r - PRICE.stretch) - PRICE.shelfCut / 2;     // широчина на кант+сгъвка в заготовката (минус намалението)
+    const pitch = clear + e, tops = [];
+    for(let y = bottom; y <= H + 0.01 && tops.length < 30; y += pitch) tops.push(y);
+    if(p.topShelf === "yes" && tops.length && H - tops[tops.length - 1] >= e + 50) tops.push(H);   // и един най-отгоре, на височината
+    const half = L / 2, bw = half + 2 * f, bh = D + 2 * f, n2 = 2 * tops.length;   // заготовка на половинка
+    const legsX = [0, (L - pr) / 2, L - pr], legsZ = [0, D - pr];
+    return { L, D, H, pr, e, r, f, bottom, clear, pitch, tops, n:tops.length, half, bw, bh, nBlanks:n2, legsX, legsZ, legLen:H,
+             notchEnd:f + pr, notchMid:f + pr / 2, ok:tops.length > 0 && D > 2 * pr + 50 && half > 1.5 * pr + 50 };
+  }
+  // еднакви заготовки → най-изгодният нов лист: колко се събират на лист (в мрежа), колко листа, цена (над 2/3 от лист — цял, иначе по площ), използване
+  function shelvSheets(bw, bh, count){
+    const K = PRICE.kerf, opts = [];
+    PRICE.sheets.forEach(([W0, H0, pr]) => { const W = Math.max(W0, H0), Hs = Math.min(W0, H0);
+      const fit = (a, b) => Math.floor((W + K) / (a + K)) * Math.floor((Hs + K) / (b + K)), per = Math.max(fit(bw, bh), fit(bh, bw));
+      if(!per) return;
+      const sheets = Math.ceil(count / per), area = W * Hs; let cost = 0;
+      for(let i = 0; i < sheets; i++){ const k = Math.min(per, count - i * per), fr = k * bw * bh / area; cost += fr > PRICE.fullSheetAt ? pr : fr * pr; }
+      opts.push({ W, H:Hs, price:pr, per, sheets, cost, util:count * bw * bh / (sheets * area) }); });
+    // най-евтиният, но ако друг лист излиза почти толкова (до 10%) с по-малко отпадък — него (остатъците не са безплатни)
+    opts.sort((a, b) => a.cost - b.cost || b.util - a.util);
+    const lim = opts.length ? opts[0].cost * 1.1 : 0, best = opts.filter(o => o.cost <= lim).sort((a, b) => b.util - a.util || a.cost - b.cost)[0];
+    return best || { W:0, H:0, price:0, per:0, sheets:0, cost:count * bw * bh / 1e6 * PRICE.sheetM2, util:0 };
+  }
+  // размер на стелажа без фира: половинката е цяла част от листа (по 2, 3… в мрежа), най-близо до искания
+  function shelvBestSize(p){
+    const g = shelvGeo(p), K = PRICE.kerf, out = [];
+    PRICE.sheets.forEach(([W0, H0]) => { const W = Math.max(W0, H0), Hs = Math.min(W0, H0);
+      for(let a = 1; a <= 4; a++) for(let b = 1; b <= 4; b++){ const pw = Math.floor((W - (a - 1) * K) / a), ph = Math.floor((Hs - (b - 1) * K) / b);
+        [[pw, ph], [ph, pw]].forEach(([x, y]) => { const L = Math.floor(2 * (x - 2 * g.f - 3) / 10) * 10, D = Math.floor((y - 2 * g.f - 3) / 10) * 10;   // 3 мм резерв
+          if(L >= 800 && D >= 300 && D <= 1000) out.push({ L, D, sheet:W + "×" + Hs, per:a * b }); }); } });
+    out.sort((u, v) => (Math.abs(u.L - g.L) / g.L + Math.abs(u.D - g.D) / g.D) - (Math.abs(v.L - g.L) / g.L + Math.abs(v.D - g.D) / g.D));
+    return out[0] || null;
+  }
+  function shelvSvg(p, opt){
+    opt = opt || {}; const g = shelvGeo(p), boxes = [];
+    const B = (x, y, z, w, h, d, kind) => { if(w > 0.1 && h > 0.1 && d > 0.1) boxes.push({ x0:x, y0:y, z0:z, x1:x + w, y1:y + h, z1:z + d, kind }); };
+    g.legsX.forEach(x => g.legsZ.forEach(z => B(x, 0, z, g.pr, g.H, g.pr, "leg")));
+    g.tops.forEach(y => { B(g.pr, y - g.e, 0, g.half - 1.5 * g.pr, g.e, g.D, "sh"); B(g.half + g.pr / 2, y - g.e, 0, g.half - 1.5 * g.pr, g.e, g.D, "sh"); });   // половинките — между краката
+    const P = (x, y, z) => ({ x:(x - z) * 0.866, y:(x + z) * 0.5 - y });
+    boxes.forEach(b => { const v = [[b.x0, b.y0, b.z0], [b.x1, b.y0, b.z0], [b.x0, b.y1, b.z0], [b.x0, b.y0, b.z1], [b.x1, b.y1, b.z0], [b.x1, b.y0, b.z1], [b.x0, b.y1, b.z1], [b.x1, b.y1, b.z1]].map(q => P(...q));
+      b.bb = [Math.min(...v.map(q => q.x)), Math.min(...v.map(q => q.y)), Math.max(...v.map(q => q.x)), Math.max(...v.map(q => q.y))]; });
+    const behind = (a, b) => a.x1 <= b.x0 + 0.01 || a.y1 <= b.y0 + 0.01 || a.z1 <= b.z0 + 0.01;
+    const ov = (a, b) => a.bb[0] < b.bb[2] - 0.5 && b.bb[0] < a.bb[2] - 0.5 && a.bb[1] < b.bb[3] - 0.5 && b.bb[1] < a.bb[3] - 0.5;
+    const before = boxes.map(() => []);
+    boxes.forEach((a, i) => boxes.forEach((b, j) => { if(i !== j && ov(a, b) && behind(a, b) && !behind(b, a)) before[j].push(i); }));
+    const order = [], state = boxes.map(() => 0);
+    const visit = i => { if(state[i]) return; state[i] = 1; before[i].forEach(visit); state[i] = 2; order.push(i); };
+    boxes.map((b, i) => [b.x0 + b.y0 + b.z0, i]).sort((a, b) => a[0] - b[0]).forEach(([, i]) => visit(i));
+    const polys = [];
+    order.forEach(i => { const b = boxes[i], f = b.kind === "sh" ? ["url(#sT)", "url(#sF)", "url(#sR)"] : ["url(#lT)", "url(#lF)", "url(#lR)"], c = (x, y, z) => P(x, y, z);
+      polys.push({ f:f[2], pts:[c(b.x1, b.y0, b.z0), c(b.x1, b.y1, b.z0), c(b.x1, b.y1, b.z1), c(b.x1, b.y0, b.z1)] });
+      polys.push({ f:f[1], pts:[c(b.x0, b.y0, b.z1), c(b.x1, b.y0, b.z1), c(b.x1, b.y1, b.z1), c(b.x0, b.y1, b.z1)] });
+      polys.push({ f:f[0], pts:[c(b.x0, b.y1, b.z0), c(b.x1, b.y1, b.z0), c(b.x1, b.y1, b.z1), c(b.x0, b.y1, b.z1)] }); });
+    const off = Math.max(g.L, g.D) * 0.1, dims = [], ext = [];
+    const dim = (a, b, txt, dx, dy, anchor) => dims.push({ a:P(...a), b:P(...b), txt, dx, dy, anchor });
+    dim([0, 0, g.D + off], [g.L, 0, g.D + off], String(g.L), 0, 18, "middle"); ext.push([P(0, 0, g.D), P(0, 0, g.D + off)], [P(g.L, 0, g.D), P(g.L, 0, g.D + off)]);
+    dim([g.L + off, 0, 0], [g.L + off, 0, g.D], String(g.D), 8, 4, "start"); ext.push([P(g.L, 0, 0), P(g.L + off, 0, 0)], [P(g.L, 0, g.D), P(g.L + off, 0, g.D)]);
+    dim([g.L + off * 0.6, 0, g.D], [g.L + off * 0.6, g.H, g.D], String(g.H), 8, 0, "start"); ext.push([P(g.L, g.H, g.D), P(g.L + off * 0.6, g.H, g.D)]);
+    if(opt.noDims){ dims.length = 0; ext.length = 0; }
+    let mi = [1e9, 1e9], ma = [-1e9, -1e9]; const acc = v => { mi = [Math.min(mi[0], v.x), Math.min(mi[1], v.y)]; ma = [Math.max(ma[0], v.x), Math.max(ma[1], v.y)]; };
+    polys.forEach(q => q.pts.forEach(acc)); dims.forEach(d => { acc(d.a); acc(d.b); });
+    const VW = 900, VH = 640, pad = 50, sc = Math.min((VW - 2 * pad) / (ma[0] - mi[0]), (VH - 2 * pad) / (ma[1] - mi[1]));
+    const ox = (VW - (ma[0] - mi[0]) * sc) / 2, oy = (VH - (ma[1] - mi[1]) * sc) / 2, X = v => (ox + (v - mi[0]) * sc).toFixed(1), Y = v => (oy + (v - mi[1]) * sc).toFixed(1);
+    const uid = opt.uid || ("sv" + (shelvSvg.n = (shelvSvg.n || 0) + 1)), grad = (id, a, b) => '<linearGradient id="' + uid + id + '" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="' + a + '"/><stop offset="1" stop-color="' + b + '"/></linearGradient>';
+    let s = '<svg viewBox="0 0 ' + VW + ' ' + VH + '" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system,Segoe UI,Roboto,Arial,sans-serif"><defs>' +
+      '<marker id="' + uid + 'ar" markerWidth="9" markerHeight="9" refX="4.5" refY="4.5" orient="auto"><path d="M1 1L8 4.5L1 8" fill="none" stroke="#1E6FF4" stroke-width="1.4"/></marker>' +
+      grad("sT", "#f3f8fc", "#dae6f0") + grad("sF", "#d2dde9", "#b1c3d6") + grad("sR", "#b7c7d9", "#94a9be") + grad("lT", "#e2e8f0", "#cbd5e1") + grad("lF", "#c3cfdc", "#a7b7c9") + grad("lR", "#a9bacd", "#8aa1b7") + '</defs>';
+    s += '<polygon points="' + [P(-20, 0, -20), P(g.L + 20, 0, -20), P(g.L + 20, 0, g.D + 20), P(-20, 0, g.D + 20)].map(v => X(v.x) + ',' + Y(v.y)).join(' ') + '" fill="#334155" opacity="0.07"/>';
+    polys.forEach(q => s += '<polygon points="' + q.pts.map(v => X(v.x) + ',' + Y(v.y)).join(' ') + '" fill="' + q.f.replace(/url\(#([sl][TFR])\)/, 'url(#' + uid + '$1)') + '" stroke="#5f7d9e" stroke-width="0.7" stroke-linejoin="round"/>');
+    ext.forEach(([a, b]) => s += '<line x1="' + X(a.x) + '" y1="' + Y(a.y) + '" x2="' + X(b.x) + '" y2="' + Y(b.y) + '" stroke="#9fb3c8" stroke-width="0.8"/>');
+    dims.forEach(d => { s += '<line x1="' + X(d.a.x) + '" y1="' + Y(d.a.y) + '" x2="' + X(d.b.x) + '" y2="' + Y(d.b.y) + '" stroke="#1E6FF4" stroke-width="1.2" marker-start="url(#' + uid + 'ar)" marker-end="url(#' + uid + 'ar)"/>' +
+      '<text x="' + (+X((d.a.x + d.b.x) / 2) + d.dx) + '" y="' + (+Y((d.a.y + d.b.y) / 2) + d.dy) + '" text-anchor="' + d.anchor + '" font-size="18" font-weight="700" fill="#1552c7" style="paint-order:stroke;stroke:#fff;stroke-width:4px">' + esc(d.txt) + '</text>'; });
+    return s + '</svg>';
+  }
+  // цена на един стелаж: ламарината (нови листове), крака, капачки × (1 + надценка%) + заварки и огъвания
+  function shelvParts(p){
+    const g = shelvGeo(Object.assign({}, SHELV_STD, p || {})), sh = shelvSheets(g.bw, g.bh, g.nBlanks), tubeM = 6 * g.legLen / 1000;
+    const joints = 4 * g.nBlanks, wcm = 2 * g.pr / 10, bends = 8 * g.nBlanks;   // половинка — заварена на 4 крака; 4 канта + 4 сгъвки
+    const lines = [["Лист 1.5 мм — " + g.nBlanks + " половинки " + rf(g.bw) + "×" + rf(g.bh), sh.sheets + " × лист " + sh.W + "×" + sh.H + " (по " + sh.per + " на лист, използване " + Math.round(sh.util * 100) + "%)", sh.cost],
+                   ["Профил " + g.pr + "×" + g.pr, "6 крака × " + rf(g.legLen) + " = " + rf(tubeM) + " м × " + PRICE.tubeM.toFixed(2) + " €/м", tubeM * PRICE.tubeM],
+                   ["Капачки на краката", "12 × " + PRICE.capEach.toFixed(2) + " € (отдолу и отгоре)", 12 * PRICE.capEach]];
+    const labour = [["Заварки", joints + " шева × " + rf(wcm) + " см × " + PRICE.weldPerCm.toFixed(2) + " €", joints * wcm * PRICE.weldPerCm],
+                    ["Огъвания", bends + " × " + PRICE.bend.toFixed(2) + " €", bends * PRICE.bend]];
+    const mat = lines.reduce((a, l) => a + l[2], 0), lab = labour.reduce((a, l) => a + l[2], 0);
+    return { g, sh, lines, labour, mat, lab, client:mat * (1 + PRICE.markupPct / 100) + lab, cost:mat + lab };
+  }
+  function shelvClient(r){ const q = shelvParts(r); return { mat:q.mat, lab:q.lab, client:q.client }; }
   const eur2 = v => (v==null?"—":(Math.round(v*100)/100).toFixed(2)+" €");
   let PRICING = null; // latest computed pricing for the loaded order (set in recompute)
 
@@ -512,8 +609,8 @@
   const nTablesOf = o => (o.tables || []).reduce((a, t) => a + (+t.qty || 1), 0);
   // what an order holds, for the lists: "2", "2 + 3 дет.", "3 дет."
   const itemsTxt = o => { const t = nTablesOf(o), d = (o.parts || []).reduce((a, p) => a + (+p.qty || 1), 0), e = (o.assemblies || []).reduce((a, x) => a + (+x.qty || 1), 0),
-      r = (o.racks || []).reduce((a, x) => a + (+x.qty || 1), 0), c = (o.cstands || []).reduce((a, x) => a + (+x.qty || 1), 0);
-    const bits = [t ? String(t) : "", d ? d + " дет." : "", e ? e + " ел." : "", r ? r + " ст." : "", c ? c + " конв." : ""].filter(Boolean); return bits.length ? bits.join(" + ") : "0"; };
+      r = (o.racks || []).reduce((a, x) => a + (+x.qty || 1), 0), c = (o.cstands || []).reduce((a, x) => a + (+x.qty || 1), 0), sv = (o.shelvs || []).reduce((a, x) => a + (+x.qty || 1), 0);
+    const bits = [t ? String(t) : "", d ? d + " дет." : "", e ? e + " ел." : "", r ? r + " ст." : "", c ? c + " конв." : "", sv ? sv + " стел." : ""].filter(Boolean); return bits.length ? bits.join(" + ") : "0"; };
   const fmtDate = s => { const d = s ? new Date(s) : null; return d && !isNaN(d) ? d.toLocaleDateString("bg-BG") : ""; };
   const fmtDT = s => { const d = s ? new Date(s) : null; return d && !isNaN(d) ? d.toLocaleString("bg-BG", { dateStyle:"short", timeStyle:"short" }) : ""; };
   const idsTxt = list => list.length ? list.join(", ") : "—";
@@ -525,7 +622,7 @@
       [+t.qty || 1, +t.L || 0, +t.D || 0, +t.H || 0, !!t.splashOn, +t.splashH || 0, +t.legBack || 0, !!t.baseOn, +t.baseH || 0, !!t.midOn]
         .concat(["topEdge","shelfEdge","baseEdge","midEdge","topRet","baseRet","midRet","legSpan","legFL","legFR","legBL","legBR","hem"].map(k => +t[k] || 0), [t.hemDir || ""],
           +t.sideL || +t.sideR ? [+t.sideL || 0, +t.sideR || 0] : [], t.splashOn && +t.splashBack ? ["sb", +t.splashBack] : [], isFrame(t) ? ["frame"] : [],
-          t.legs6 ? [true, t.shelfSide || "left", +t.bayL || 0, !!t.rails, +t.railH || 0, +t.gnLevels || 0, +t.gnPitch || 0] : [], t.gn ? ["gn", t.gnSide || "left", +t.gnLevels || 0, +t.gnPitch || 0] : [])), (o.racks || []).map(r => [r.shape, +r.qty || 1]), (o.cstands || []).map(r => [r.sections, r.side, +r.L || 0, +r.D || 0, +r.H || 0, +r.qty || 1])]);
+          t.legs6 ? [true, t.shelfSide || "left", +t.bayL || 0, !!t.rails, +t.railH || 0, +t.gnLevels || 0, +t.gnPitch || 0] : [], t.gn ? ["gn", t.gnSide || "left", +t.gnLevels || 0, +t.gnPitch || 0] : [])), (o.racks || []).map(r => [r.shape, +r.qty || 1]), (o.cstands || []).map(r => [r.sections, r.side, +r.L || 0, +r.D || 0, +r.H || 0, +r.qty || 1]), (o.shelvs || []).map(r => ["sv", +r.L || 0, +r.D || 0, +r.H || 0, +r.qty || 1])]);
     let h = 5381; for(let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) >>> 0;
     return h.toString(36) + s.length.toString(36);
   }
@@ -571,13 +668,17 @@
   function normCstand(r){ const n = Object.assign({}, CSTAND_STD);
     CS_KEYS.forEach(k => { if(r && r[k] !== undefined && r[k] !== null && r[k] !== "") n[k] = (k === "top" || k === "side") ? String(r[k]) : (+r[k] || 0); });
     n.sections = +n.sections === 1 ? 1 : 2; n.qty = Math.max(1, Math.round(+(r && r.qty) || 1)); return n; }
-  const hasItems = d => !!d && ((Array.isArray(d.tables) && d.tables.length) || (Array.isArray(d.racks) && d.racks.length) || (Array.isArray(d.cstands) && d.cstands.length));
+  const SV_KEYS = ["L","D","H","bottom","clear","topShelf","prof","edge","ret"];
+  function normShelv(r){ const n = Object.assign({}, SHELV_STD);
+    SV_KEYS.forEach(k => { if(r && r[k] !== undefined && r[k] !== null && r[k] !== "") n[k] = k === "topShelf" ? String(r[k]) : (+r[k] || 0); });
+    n.qty = Math.max(1, Math.round(+(r && r.qty) || 1)); return n; }
+  const hasItems = d => !!d && ["tables","racks","cstands","shelvs"].some(k => Array.isArray(d[k]) && d[k].length);
   function makeRecord(data, source){
     const d = data || {};
     const delivery = d.delivery ? normDelivery(d.delivery) : null;
     return { id:newId(), stage:"new", serial:null, addedAt:new Date().toISOString(),
       name:d.name || "", phone:d.phone || "", created:d.created || "", source:source || "", orderNo:d.orderNo || "",
-      promo:(promoOf(d.promo) || {}).code || "", priceFromPdf:d.price || null, tables:(d.tables && d.tables.length ? d.tables : (d.racks && d.racks.length) || (d.cstands && d.cstands.length) ? [] : [{ hemDir:"wall" }]).map(normTable), racks:(d.racks || []).map(normRack), cstands:(d.cstands || []).map(normCstand),
+      promo:(promoOf(d.promo) || {}).code || "", priceFromPdf:d.price || null, tables:(d.tables && d.tables.length ? d.tables : (d.racks && d.racks.length) || (d.cstands && d.cstands.length) || (d.shelvs && d.shelvs.length) ? [] : [{ hemDir:"wall" }]).map(normTable), racks:(d.racks || []).map(normRack), cstands:(d.cstands || []).map(normCstand), shelvs:(d.shelvs || []).map(normShelv),
       hasDoc:false, docName:"", cut:null, clientPrice:null, cost:null, costMaterials:null, price:null, place:"", deliveryDate:"", delivery };
   }
   async function readOrderFile(file){
@@ -656,6 +757,7 @@
     order.assemblies = (order.assemblies || []).map(x => normAsm(x));
     order.racks = (order.racks || []).map(normRack);
     order.cstands = (order.cstands || []).map(normCstand);
+    order.shelvs = (order.shelvs || []).map(normShelv);
     host.appendChild(v); v.hidden = false;
     setTab(TAB);
     renderHead(); renderEdit(); recompute();
@@ -713,7 +815,7 @@
       '</div></div>';
     o.tables.forEach((t, i) => {
       h += '<div class="card tbl" data-i="' + i + '"><h2 class="tablehead"><span class="name">Маса ' + (i + 1) + '</span>' +
-        ((o.tables.length > 1 || o.parts.length || o.assemblies.length || o.racks.length || o.cstands.length) && !ro ? '<button class="btn danger" data-act="del" type="button">✕ Премахни</button>' : '') + '</h2>' +
+        ((o.tables.length > 1 || o.parts.length || o.assemblies.length || o.racks.length || o.cstands.length || o.shelvs.length) && !ro ? '<button class="btn danger" data-act="del" type="button">✕ Премахни</button>' : '') + '</h2>' +
         '<div class="tgrid"><div class="drawbox"><svg class="draw" viewBox="0 0 560 420" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system,Segoe UI,Roboto,Arial,sans-serif"></svg></div>' +
         '<div><div class="grid">' +
         FIELDS.map(([k,l,u]) => '<label>' + esc(l) + ' <span class="u">(' + u + ')</span><input type="number" min="0" step="1" data-k="' + k + '" value="' + esc(t[k]) + '"' + dis + '></label>').join("") +
@@ -768,6 +870,13 @@
         '<div class="muted">' + a.items.length + ' детайла · габарит ' + (r.size || [0, 0, 0]).map(v => fmt(v)).join(" × ") + ' мм · заварки ' + asmJoints(a).filter(x => x.on).length + '</div>' +
         (r.svg ? '<figure class="scheme"><svg viewBox="0 0 ' + r.VW + ' ' + r.VH + '" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system,Segoe UI,Roboto,Arial,sans-serif" style="background:#f8fafc">' + r.svg + '</svg></figure>' : '') + '</div>';
     });
+    o.shelvs.forEach((r, j) => {
+      const g = shelvGeo(r);
+      h += '<div class="card svcard" data-sv="' + j + '"><h2 class="tablehead"><span class="name">Стелаж</span>' + (ro ? '' : '<button class="btn danger" data-svact="del" type="button">✕ Премахни</button>') + '</h2>' +
+        '<div class="tgrid"><div class="drawbox">' + shelvSvg(r) + '</div><div><div class="grid">' +
+          [["L","Дължина"],["D","Дълбочина"],["H","Височина"],["qty","Брой"]].map(([k, l]) => '<label>' + l + ' <span class="u">(' + (k === "qty" ? "бр." : "мм") + ')</span><input type="number" min="1" step="1" data-svk="' + k + '" value="' + r[k] + '"' + dis + '></label>').join("") +
+        '</div><div class="muted" style="margin-top:6px">' + g.n + ' рафта (на ' + g.tops.map(y => fmt(y)).join(", ") + ' мм) · 6 крака. Чертежът и разкроят са в печата.</div></div></div></div>';
+    });
     o.cstands.forEach((r, j) => {
       const g = cstandGeo(r);
       h += '<div class="card cstcard" data-cs="' + j + '"><h2 class="tablehead"><span class="name">Стойка за конвектомат</span>' +
@@ -803,6 +912,12 @@
         if(del.dataset.armed !== "1"){ del.dataset.armed = "1"; del.textContent = "Сигурно? Натисни пак"; return; }
         o.parts.splice(j, 1); renderEdit(); recompute(); edited();
       });
+    });
+    document.querySelectorAll("#order .svcard").forEach(card => {
+      const j = +card.dataset.sv, r = o.shelvs[j], del = card.querySelector('[data-svact="del"]');
+      card.querySelectorAll("[data-svk]").forEach(f => f.addEventListener("change", () => { r[f.dataset.svk] = Math.max(1, Math.round(+f.value || 1)); renderEdit(); recompute(); edited(); }));
+      if(del) del.addEventListener("click", () => { if(del.dataset.armed !== "1"){ del.dataset.armed = "1"; del.textContent = "Сигурно? Натисни пак"; return; }
+        o.shelvs.splice(j, 1); renderEdit(); recompute(); edited(); });
     });
     document.querySelectorAll("#order .cstcard").forEach(card => {
       const j = +card.dataset.cs, r = o.cstands[j], del = card.querySelector('[data-csact="del"]');
@@ -1735,6 +1850,7 @@
     parts.forEach(r => { matOurs += Math.max(0, r.g.area) / 1e6 * PRICE.sheetM2 * (r.p.th / 1.5) * r.p.qty; bendOurs += r.g.bends * PRICE.bend * r.p.qty; });
     (o.racks || []).forEach(r => { const rp = rackParts(r); tubeOurs += rp.mat * r.qty; weldOurs += rp.weld * r.qty; });   // стойки за тави: профилите + заварките
     (o.cstands || []).forEach(r => { const cp = cstandClient(r); tubeOurs += cp.mat * r.qty; weldOurs += cp.lab * r.qty; });   // стойки за конвектомат: материали + труд
+    (o.shelvs || []).forEach(r => { const cp = shelvClient(r); tubeOurs += cp.mat * r.qty; weldOurs += cp.lab * r.qty; });   // стелажи
     (o.assemblies || []).forEach(a => { weldOurs += asmJoints(a).filter(j => j.on).reduce((s2, j) => s2 + j.cm * (+S.weldPerCm || 0), 0) * a.qty; });
     const costMaterials = matOurs + tubeOurs;
     const costTotal = costMaterials + weldOurs + bendOurs + capsOurs;
@@ -1749,6 +1865,7 @@
         (promoOf(o.promo) ? ' · Промокод: <b>' + esc(promoOf(o.promo).code) + ' (−' + promoOf(o.promo).pct + '%)</b>' : '') +
         (nTables ? ' · Маси: <b>' + nTables + '</b>' : '') + (nParts ? ' · Детайли: <b>' + nParts + '</b>' : '') + ((o.racks || []).length ? ' · Стойки за тави: <b>' + o.racks.reduce((a, r) => a + r.qty, 0) + '</b>' : '') +
         ((o.cstands || []).length ? ' · Стойки за конвектомат: <b>' + o.cstands.reduce((a, r) => a + r.qty, 0) + '</b>' : '') +
+        ((o.shelvs || []).length ? ' · Стелажи: <b>' + o.shelvs.reduce((a, r) => a + r.qty, 0) + '</b>' : '') +
         (deliveryText(o.delivery) ? '<br>Доставка: <b>' + esc(deliveryText(o.delivery)) + '</b>' : '') + '</div>' +
       '<div class="muted" style="margin-top:4px">' + esc(o.source ? "Файл: " + o.source : "Ръчно въведена поръчка") + (cr ? " · създадена от клиента " + esc(cr) : "") + '</div></div>';
 
@@ -1849,6 +1966,18 @@
         '</tbody></table></div></div>';
     });
 
+    // стелажи: чертеж (част 1) и разкрой (част 2) — листовете за всички бройки
+    (o.shelvs || []).forEach((r, i) => {
+      const g = shelvGeo(r), v = shelvViews(r), rows = shelvRows(r), sh = shelvSheets(g.bw, g.bh, g.nBlanks * r.qty), tag = "Стелаж" + (o.shelvs.length > 1 ? " " + (i + 1) : "");
+      hDraw += '<div class="card tdraw"><h2>' + tag + (r.qty > 1 ? ' — ' + r.qty + ' бр. еднакви' : '') + '</h2><div class="printsum"><b>' + g.L + ' × ' + g.D + ' × ' + g.H + ' мм</b> · 6 крака ' + g.pr + '×' + g.pr + ' · ' + g.n +
+        ' рафта от по 2 половинки — на ' + g.tops.map(y => fmt(y)).join(", ") + ' мм · брой: <b>' + r.qty + '</b></div><div class="rdy3d">' + shelvSvg(r) + '</div><div class="rdyviews">' + v.front + v.side + '</div></div>';
+      h += '<div class="card tcut"><h2>' + tag + ' — разкрой' + (r.qty > 1 ? ' (' + r.qty + ' бр. еднакви)' : '') + '</h2>' +
+        '<div class="printsum">Листове ' + sh.W + ' × ' + sh.H + ' мм: <b>' + sh.sheets + '</b> (по ' + sh.per + ' половинки на лист, използване ' + Math.round(sh.util * 100) + '%) — за ' + r.qty + ' бр.</div>' +
+        '<h3>Детайли за рязане' + (r.qty > 1 ? ' — за ' + r.qty + ' бр.' : '') + '</h3><div class="tw"><table class="cut"><thead><tr><th>Детайл</th><th>Материал</th><th>Размер (мм)</th><th>Бр.</th><th>Бележка</th></tr></thead><tbody>' +
+        rows.map(x => '<tr><td>' + esc(x.part) + '</td><td>' + esc(x.mat) + '</td><td class="size">' + esc(x.size) + '</td><td class="q">' + (x.qty * r.qty) + '</td><td>' + esc(x.note) + '</td></tr>').join("") + '</tbody></table></div>' +
+        '<h3>Схема на огъванията — половинка</h3><div class="schemes">' + foldSvg({ title:"Рафт — половинка", qty:g.nBlanks * r.qty, plateL:g.half, plateD:g.D, E:g.e, R:g.r, backUp:false, splashH:0, hem:0, hemFront:false,
+          backFlat:g.f, leg:g.pr, blankW:g.bw, blankD:g.bh, cut:PRICE.shelfCut }) + '</div></div>';
+    });
     // стойки за конвектомат: чертеж (част 1) и разкрой (част 2)
     (o.cstands || []).forEach((r, i) => {
       const g = cstandGeo(r), v = cstandViews(r), rows = cstandRows(r), tag = "Стойка за конвектомат" + (o.cstands.length > 1 ? " " + (i + 1) : "");
@@ -2259,6 +2388,7 @@
     (o.parts || []).map(normPart).forEach(p => part(p, p.qty));
     (o.racks || []).map(normRack).forEach(r => { const rp = rackParts(r); tube += rp.mat * r.qty; weld += rp.weld * r.qty; });
     (o.cstands || []).map(normCstand).forEach(r => { const cp = cstandClient(r); tube += cp.mat * r.qty; weld += cp.lab * r.qty; });
+    (o.shelvs || []).map(normShelv).forEach(r => { const cp = shelvClient(r); tube += cp.mat * r.qty; weld += cp.lab * r.qty; });
     (o.assemblies || []).map(x => normAsm(x)).forEach(a => { a.items.forEach(it => part(it.part, it.part.qty * a.qty));
       weld += asmJoints(a).filter(j => j.on).reduce((s2, j) => s2 + j.cm * (+S.weldPerCm || 0), 0) * a.qty; });
     return { clientPrice:orderClientPrice(o), cost:mat + tube + weld + bend + caps, costMaterials:mat + tube, weld, bend };
@@ -2945,7 +3075,7 @@
   }
   // цената преди отстъпката (маси + детайли + елементи)
   function orderGross(o){
-    const t = priceFor({ tables:(o.tables || []).map(normTable), racks:(o.racks || []).map(normRack), cstands:(o.cstands || []).map(normCstand) });
+    const t = priceFor({ tables:(o.tables || []).map(normTable), racks:(o.racks || []).map(normRack), cstands:(o.cstands || []).map(normCstand), shelvs:(o.shelvs || []).map(normShelv) });
     const parts = (o.parts || []).map(normPart).reduce((a, p) => a + partPrice(p), 0);
     const asms = (o.assemblies || []).map(x => normAsm(x)).reduce((a, x) => a + asmPrice(x), 0);
     return (t ? t.total : 0) + parts + asms;
@@ -3705,6 +3835,11 @@
             [{ x:0, y:0, z:0, dx:L, dy:D, dz:H * n, role:"part" }], false));
         }
       });
+      (o.shelvs || []).map(normShelv).forEach((r, i) => {   // стелаж — кутия с габарита му (лист 1.5 мм + 6 крака ≈ 1.35 кг/м)
+        const g = shelvGeo(r), kg = g.nBlanks * g.bw * g.bh / 1e6 * 1.5 * 7.93 + 6 * g.legLen / 1000 * 1.35;
+        for(let k = 0; k < r.qty; k++) units.push(makeUnit({ label:tag + " Ст" + (i + 1) + (r.qty > 1 ? "." + (k + 1) : ""), name:"стелаж " + g.L + "×" + g.D + "×" + g.H, kind:"part", kg },
+          [{ x:0, y:0, z:0, dx:g.L, dy:g.D, dz:g.H, role:"part" }], false));
+      });
       (o.cstands || []).map(normCstand).forEach((r, i) => {   // стойка за конвектомат — кутия с габарита ѝ (≈ 1.4 кг/м профил 30×30, 0.6 кг/м винкел, плот)
         const g = cstandGeo(r), kg = (2 * g.frameX + 2 * g.frameZ + 4 * g.legLen + 2 * g.posts.length * g.postLen + 2 * g.botLenX + g.botZx.length * g.lenZ) / 1000 * 1.35 + g.angles.length * g.lv * g.lenZ / 1000 * 0.6 + (g.open ? 0 : g.blankW * g.blankD / 1e6 * 1.5 * 7.93);
         for(let k = 0; k < r.qty; k++) units.push(makeUnit({ label:tag + " К" + (i + 1) + (r.qty > 1 ? "." + (k + 1) : ""), name:"стойка за конвектомат " + g.L + "×" + g.D + "×" + g.H, kind:"part", kg },
@@ -3995,6 +4130,11 @@
               ["first","Първото ниво под горната рамка","мм",30], ["tray","Дълбочина на тавата (за долната спънка)","мм",65], ["railH","Долна спънка от пода","мм (празно = под най-долната тава)",""],
               ["edge","Кант на плота","мм (само с плот)",30], ["gap","Краката от ръба на тавата","мм (само с плот)",2], ["angle","Винкел","мм",20],
               ["peroH","Перо — над рамката","мм (само с пера)",20], ["peroW","Перо — крило","мм (само с пера)",60]] }
+    ,
+    shelv: { name:"Стелаж", html:p => shelvHtml(p),
+      fields:[["L","Дължина","мм",2360], ["D","Дълбочина","мм",550], ["H","Височина","мм",1800], ["bottom","Най-долният рафт от пода","мм",450], ["clear","Светло между рафтовете","мм",350],
+              ["topShelf","Рафт най-отгоре","","no", [["no","не — рафтове през светлото, докато се събират"],["yes","да — и един на височината на стелажа"]]],
+              ["prof","Профил на краката","мм",30], ["edge","Кант на рафта (надолу)","мм",30], ["ret","Сгъвка навътре","мм",12]] }
   };
   let RDY_KEY = "rack", RDY = {};
   const rdyDefaults = k => Object.fromEntries(READY[k].fields.map(f => [f[0], f[3]]));
@@ -4216,6 +4356,79 @@
   // втората част — на нова страница при печат (както документа на поръчките)
   const readyCutCard = (title, inner) => '<div class="card rdycut"><h2>' + esc(title) + ' — разкрой за майсторите</h2>' + inner + '</div>';
 
+  /* ---------- Стелаж: изгледи, разкрой, разположение на листа ---------- */
+  function shelvViews(p){
+    const g = shelvGeo(p);
+    const view = (W, Hh, draw, title) => {
+      const padL = 120, padR = 150, padT = 30, padB = 90, VW = 800, k = Math.min((VW - padL - padR) / W, 360 / Hh), VH = Math.round(Hh * k + padT + padB);
+      const X = x => +(padL + x * k).toFixed(1), Y = y => +(padT + (Hh - y) * k).toFixed(1), out = [];
+      const rect = (x, y, w, h, fill) => out.push('<rect x="' + X(x) + '" y="' + Y(y + h) + '" width="' + Math.max(0.6, w * k).toFixed(1) + '" height="' + Math.max(0.6, h * k).toFixed(1) + '" fill="' + fill + '" stroke="#334155" stroke-width="0.8"/>');
+      const hd = (a, b, py, txt, sz) => { if(Math.abs(b - a) < 0.5) return; out.push('<line x1="' + X(a) + '" y1="' + py + '" x2="' + X(b) + '" y2="' + py + '" stroke="#1552c7" stroke-width="1.1" marker-start="url(#svAr)" marker-end="url(#svAr)"/>' +
+        '<line x1="' + X(a) + '" y1="' + (py - 7) + '" x2="' + X(a) + '" y2="' + (py + 7) + '" stroke="#1552c7"/><line x1="' + X(b) + '" y1="' + (py - 7) + '" x2="' + X(b) + '" y2="' + (py + 7) + '" stroke="#1552c7"/>' +
+        '<text x="' + ((X(a) + X(b)) / 2) + '" y="' + (py - 5) + '" text-anchor="middle" font-size="' + (sz || 13) + '" font-weight="700" fill="#1552c7" style="paint-order:stroke;stroke:#fff;stroke-width:3px">' + esc(txt) + '</text>'); };
+      const vd = (a, b, px, txt, side) => out.push('<line x1="' + px + '" y1="' + Y(a) + '" x2="' + px + '" y2="' + Y(b) + '" stroke="#1552c7" stroke-width="1.1" marker-start="url(#svAr)" marker-end="url(#svAr)"/>' +
+        '<text x="' + (px + (side < 0 ? -6 : 6)) + '" y="' + ((Y(a) + Y(b)) / 2 + 4) + '" text-anchor="' + (side < 0 ? "end" : "start") + '" font-size="12" font-weight="700" fill="#1552c7" style="paint-order:stroke;stroke:#fff;stroke-width:3px">' + esc(txt) + '</text>');
+      draw({ rect, hd, vd, X, Y, floor:Y(0), padL, VW, padR });
+      return '<figure class="scheme"><svg viewBox="0 0 ' + VW + ' ' + VH + '" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system,Segoe UI,Roboto,Arial,sans-serif">' +
+        '<defs><marker id="svAr" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,2 L5,5 L0,8" fill="none" stroke="#1552c7" stroke-width="1.5"/></marker></defs>' +
+        out.join("") + '</svg><figcaption>' + esc(title) + '</figcaption></figure>';
+    };
+    const M = "#dbe4ee", S2 = "#c7d2fe";
+    const front = view(g.L, g.H, d => {
+      g.legsX.forEach(x => d.rect(x, 0, g.pr, g.H, M));
+      g.tops.forEach(y => { d.rect(g.pr, y - g.e, g.half - 1.5 * g.pr, g.e, S2); d.rect(g.half + g.pr / 2, y - g.e, g.half - 1.5 * g.pr, g.e, S2); });
+      d.hd(0, g.half, d.floor + 30, fmt(g.half) + " (половинка)", 11); d.hd(g.half, g.L, d.floor + 30, fmt(g.half), 11);
+      d.hd(0, g.L, d.floor + 64, g.L + " — дължина");
+      d.vd(0, g.H, d.padL - 50, g.H + " вис.", -1); d.vd(0, g.tops[0], d.padL - 12, fmt(g.tops[0]), -1);
+      const xr = d.VW - d.padR + 16;
+      g.tops.forEach((y, i) => { if(i + 1 < g.tops.length) d.vd(y, g.tops[i + 1] - g.e, xr, fmt(g.tops[i + 1] - g.e - y) + " светло", 1); });
+    }, "Изглед отпред — " + g.n + " рафта от по 2 половинки, 6 крака (чифт по средата); височините са до горната страна на рафтовете");
+    const side = view(g.D, g.H, d => {
+      g.legsZ.forEach(z => d.rect(z, 0, g.pr, g.H, M));
+      g.tops.forEach(y => d.rect(0, y - g.e, g.D, g.e, S2));
+      d.hd(0, g.D, d.floor + 64, g.D + " — дълбочина"); d.vd(g.tops[0] - g.e, g.tops[0], d.padL - 12, g.e + " кант", -1);
+    }, "Изглед отстрани");
+    return { front, side };
+  }
+  function shelvRows(p){
+    const g = shelvGeo(p);
+    return [
+      { part:"Рафт — половинка", mat:"Лист инокс 1.5 мм", size:fmt(g.bw) + " × " + fmt(g.bh), qty:g.nBlanks,
+        note:"Готов " + fmt(g.half) + " × " + g.D + " мм; кант " + g.e + " мм надолу + " + g.r + " мм навътре на 4-те страни. Изрези в ъглите: откъм крайния крак " + fmt(g.notchEnd) + " × " + fmt(g.notchEnd) +
+             " мм, откъм средния крак " + fmt(g.notchMid) + " × " + fmt(g.notchEnd) + " мм. По 2 на рафт — срещат се по средата на средния крак." },
+      { part:"Крак", mat:"Профил " + g.pr + "×" + g.pr, size:fmt(g.legLen), qty:6, note:"По чифт в краищата и по средата. Рафтовете — на " + g.tops.map(y => fmt(y)).join(", ") + " мм от пода (горната им страна)." },
+      { part:"Капачки на краката", mat:"Окомплектовка", size:"—", qty:12, note:"Отдолу и отгоре." }
+    ];
+  }
+  // разположение на половинките върху листа (в мрежа)
+  function shelvSheetSvg(p){
+    const g = shelvGeo(p), sh = shelvSheets(g.bw, g.bh, g.nBlanks); if(!sh.per) return "";
+    const K = PRICE.kerf, fitA = Math.floor((sh.W + K) / (g.bw + K)) * Math.floor((sh.H + K) / (g.bh + K)), rot = fitA < sh.per;
+    const pw = rot ? g.bh : g.bw, ph = rot ? g.bw : g.bh, nx = Math.floor((sh.W + K) / (pw + K)), ny = Math.floor((sh.H + K) / (ph + K));
+    const k = 520 / sh.W, VW = 560, VH = Math.round(sh.H * k + 40);
+    let s = '<rect x="20" y="10" width="' + (sh.W * k).toFixed(1) + '" height="' + (sh.H * k).toFixed(1) + '" fill="#f1f5f9" stroke="#334155"/>';
+    for(let i = 0; i < nx; i++) for(let j = 0; j < ny; j++) s += '<rect x="' + (20 + i * (pw + K) * k).toFixed(1) + '" y="' + (10 + j * (ph + K) * k).toFixed(1) + '" width="' + (pw * k).toFixed(1) + '" height="' + (ph * k).toFixed(1) + '" fill="#c7d2fe" stroke="#3730a3"/>' +
+      '<text x="' + (20 + (i * (pw + K) + pw / 2) * k).toFixed(1) + '" y="' + (10 + (j * (ph + K) + ph / 2) * k + 4).toFixed(1) + '" text-anchor="middle" font-size="12" font-weight="700" fill="#1e1b4b">' + fmt(g.bw) + ' × ' + fmt(g.bh) + '</text>';
+    return '<figure class="scheme"><svg viewBox="0 0 ' + VW + ' ' + VH + '" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system,Segoe UI,Roboto,Arial,sans-serif">' + s + '</svg><figcaption>Лист ' + sh.W + ' × ' + sh.H +
+      ' мм — по ' + sh.per + ' половинки; за един стелаж ' + sh.sheets + (sh.sheets === 1 ? ' лист' : ' листа') + ', използване ' + Math.round(sh.util * 100) + '%</figcaption></figure>';
+  }
+  function shelvHtml(p){
+    const g = shelvGeo(p), v = shelvViews(p), rows = shelvRows(p), pp = shelvParts(p), best = shelvBestSize(p);
+    return '<div class="card rdycard"><h2>Стелаж</h2>' +
+      '<div class="printsum"><b>' + g.L + ' × ' + g.D + ' × ' + g.H + ' мм</b> · 6 крака от профил ' + g.pr + '×' + g.pr + ' · <b>' + g.n + ' рафта</b> от по 2 половинки (кант ' + g.e + ' + ' + g.r + ' мм) — на ' +
+        g.tops.map(y => fmt(y)).join(", ") + ' мм, ' + fmt(g.clear) + ' мм светло между тях</div>' +
+      (!g.ok ? '<div class="warnbox">⚠ Размерите не стават.</div>' : '') +
+      (pp.sh.util < 0.9 && best ? '<div class="warnbox noprint">⚠ Ламарината се използва ' + Math.round(pp.sh.util * 100) + '% (' + pp.sh.sheets + ' листа за стелаж). Без отпадък: <b>' + best.L + ' × ' + best.D + ' мм</b> (по ' + best.per + ' половинки на лист ' + best.sheet + ').</div>' : '') +
+      '<div class="rdy3d">' + shelvSvg(p) + '</div><div class="rdyviews">' + v.front + v.side + '</div></div>' +
+      readyCutCard("Стелаж",
+        '<h3>Детайли за рязане</h3><div class="tw"><table class="cut"><thead><tr><th>Детайл</th><th>Материал</th><th>Размер (мм)</th><th>Бр.</th><th>Бележка</th></tr></thead><tbody>' +
+          rows.map(r => '<tr><td><b>' + esc(r.part) + '</b></td><td>' + esc(r.mat) + '</td><td class="size">' + esc(r.size) + '</td><td class="q">' + r.qty + '</td><td>' + esc(r.note) + '</td></tr>').join("") + '</tbody></table></div>' +
+        '<h3>Разположение на листа</h3><div class="schemes">' + shelvSheetSvg(p) + '</div>' +
+        readyBarsHtml("Профил " + g.pr + "×" + g.pr, rdyPieces(6, g.legLen, "крак")) +
+        '<h3>Схема на огъванията — половинка</h3><div class="schemes">' + foldSvg({ title:"Рафт — половинка", qty:g.nBlanks, plateL:g.half, plateD:g.D, E:g.e, R:g.r, backUp:false, splashH:0, hem:0, hemFront:false,
+          backFlat:g.f, leg:g.pr, blankW:g.bw, blankD:g.bh, cut:PRICE.shelfCut }) + '</div>') +
+      readyPriceHtml(pp.lines, pp.labour, "Ламарината — по новите листове (над 2/3 от лист се плаща цял, иначе по площ); заварки — всяка половинка на 4 крака (6 см шев); огъвания — 4 канта + 4 сгъвки на половинка.");
+  }
   $("rdyPick").addEventListener("change", e => { RDY_KEY = e.target.value; RDY = rdyDefaults(RDY_KEY); renderReady(); });
   $("rdyReset").addEventListener("click", () => { RDY = rdyDefaults(RDY_KEY); renderReady(); });
   $("rdyPrint").addEventListener("click", () => window.print());
