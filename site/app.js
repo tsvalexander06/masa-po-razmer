@@ -876,8 +876,12 @@
     renderPrice(o);
   }
 
+  // Meta Pixel (tracking.js): ако го няма или е блокиран — нищо не се случва
+  function trk(fn, ...a){ try{ const T=window.MPRTrack; return T&&typeof T[fn]==="function" ? T[fn](...a) : null; }catch(e){ return null; } }
+  const tableTypes=()=>tables.map(t=>t.tpl&&t.tpl.name?t.tpl.name:"Маса по ваш избор").filter((v,i,a)=>a.indexOf(v)===i).join(", ");
   function renderPrice(o){
     const box=$("price");
+    trk("priceHidden");
     $("promoBox").hidden=!priceShown;   // промокодът — под цената, след „Калкулирай цена“
     if(!priceShown){ box.hidden=true; return; }
     box.hidden=false;
@@ -893,7 +897,10 @@
     box.innerHTML='<div class="pbig">'+esc(fmtMoney(p.total))+'</div>'+
       (p.lines&&p.lines.length?'<div class="plines">'+p.lines.map(l=>'<div><span>'+esc(l.label)+'</span><b>'+esc(fmtMoney(l.amount))+'</b></div>').join("")+'</div>':'')+
       '<div class="pnote">Цената се потвърждава от нас.</div>';
+    trk("priceShown", p.total, tableTypes(), JSON.stringify([o.tables,o.racks,o.cstands,o.shelvs,o.promo]));   // AddToCart — след 1,5 с без промени
   }
+  // Lead — поръчката е изпратена по WhatsApp (сума с отстъпката, промокод)
+  function trackLead(){ const o=buildOrder(), p=o&&o.price; trk("lead", p?p.total:0, p&&p.promo?p.promo:null, ORDER_NO+"|"+$("spec").textContent); }
 
   $("name").addEventListener("input", renderAll);
   $("phone").addEventListener("input", renderAll);
@@ -1032,6 +1039,7 @@
   async function sharePdf(file){
     await navigator.share({files:[file], title:"Поръчка маси — konvektomat.store"});
     $("ok").textContent="✓ Изберете WhatsApp и чата с нас в менюто за споделяне";
+    trackLead();
   }
   // computers (or where sharing files is blocked): save the PDF and open the WhatsApp chat
   async function downloadAndOpenChat(file){
@@ -1039,6 +1047,7 @@
     const link=waLink();
     $("ok").innerHTML='PDF-ът е свален — прикачете го в чата: <a href="'+link+'" target="_blank" rel="noopener">отвори WhatsApp ›</a>';
     window.open(link,"_blank","noopener");
+    trackLead();
   }
   // невъзможна маса → нищо не се изпраща; показва се къде е проблемът
   function blockIfProblems(){

@@ -37,7 +37,7 @@ jobs:
       - name: Cache-bust JS so updates show without a hard refresh
         run: |
           V="${GITHUB_SHA::8}"
-          sed -i "s#src=\"app.js\"#src=\"app.js?v=$V\"#; s#vendor/jspdf-2.5.1.umd.min.js#vendor/jspdf-2.5.1.umd.min.js?v=$V#" site/index.html
+          sed -i "s#src=\"app.js\"#src=\"app.js?v=$V\"#; s#src=\"tracking.js\"#src=\"tracking.js?v=$V\"#; s#vendor/jspdf-2.5.1.umd.min.js#vendor/jspdf-2.5.1.umd.min.js?v=$V#" site/index.html
           sed -i "s#src=\"admin.js\"#src=\"admin.js?v=$V\"#; s#src=\"gate.js\"#src=\"gate.js?v=$V\"#" site/admin/index.html
           sed -i "s#src=\"cloud.js\"#src=\"cloud.js?v=$V\"#; s#src=\"cloud-config.js\"#src=\"cloud-config.js?v=$V\"#" site/admin/index.html
           # the admin may talk to its Supabase project (address from cloud-config.js)
