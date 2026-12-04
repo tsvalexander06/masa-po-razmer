@@ -899,8 +899,11 @@
       '<div class="pnote">Цената се потвърждава от нас.</div>';
     trk("priceShown", p.total, tableTypes(), JSON.stringify([o.tables,o.racks,o.cstands,o.shelvs,o.promo]));   // AddToCart — след 1,5 с без промени
   }
-  // Lead — поръчката е изпратена по WhatsApp (сума с отстъпката, промокод)
-  function trackLead(){ const o=buildOrder(), p=o&&o.price; trk("lead", p?p.total:0, p&&p.promo?p.promo:null, ORDER_NO+"|"+$("spec").textContent); }
+  // Lead — избрана и настроена маса + „Калкулирай цена“ с показана цена (веднъж на сесия; сума с отстъпката, промокод)
+  function trackLead(){
+    if(!tables.length || tables.some(t=>!t.picked || (t.problems&&t.problems.length))) return;
+    const o=buildOrder(), p=o&&o.price; if(p && p.total>0) trk("lead", p.total, p.promo||null);
+  }
 
   $("name").addEventListener("input", renderAll);
   $("phone").addEventListener("input", renderAll);
@@ -929,7 +932,7 @@
   }
   ["dlvType","dlvCity","dlvAddr"].forEach(id => { $(id).addEventListener("input", () => { renderDelivery(); renderAll(); }); $(id).addEventListener("change", () => { renderDelivery(); renderAll(); }); });
   renderDelivery();
-  $("calc").addEventListener("click", ()=>{ priceShown=true; renderAll(); $("price").scrollIntoView({behavior:"smooth", block:"nearest"}); });
+  $("calc").addEventListener("click", ()=>{ priceShown=true; renderAll(); trackLead(); $("price").scrollIntoView({behavior:"smooth", block:"nearest"}); });
   $("addTable").addEventListener("click", ()=>{
     const t = createTable();
     t.card.scrollIntoView({behavior:"smooth", block:"start"});
@@ -1039,7 +1042,6 @@
   async function sharePdf(file){
     await navigator.share({files:[file], title:"Поръчка маси — konvektomat.store"});
     $("ok").textContent="✓ Изберете WhatsApp и чата с нас в менюто за споделяне";
-    trackLead();
   }
   // computers (or where sharing files is blocked): save the PDF and open the WhatsApp chat
   async function downloadAndOpenChat(file){
@@ -1047,7 +1049,6 @@
     const link=waLink();
     $("ok").innerHTML='PDF-ът е свален — прикачете го в чата: <a href="'+link+'" target="_blank" rel="noopener">отвори WhatsApp ›</a>';
     window.open(link,"_blank","noopener");
-    trackLead();
   }
   // невъзможна маса → нищо не се изпраща; показва се къде е проблемът
   function blockIfProblems(){

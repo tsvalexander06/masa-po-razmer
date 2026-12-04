@@ -44,8 +44,9 @@
     if(document.getElementById("cookieBar")) return;
     var d = document.createElement("div");
     d.id = "cookieBar"; d.setAttribute("role", "dialog"); d.setAttribute("aria-live", "polite"); d.setAttribute("aria-label", "Бисквитки");
-    d.innerHTML = '<p>Използваме бисквитки на Meta (Facebook), за да измерваме рекламите си. Зареждат се само ако ги приемете. ' +
-      'Конфигураторът работи и без тях.</p><div class="cbBtns"><button type="button" class="cbNo">Отказвам</button><button type="button" class="cbYes">Приемам</button></div>';
+    d.innerHTML = '<div class="cbCard"><div class="cbIcon" aria-hidden="true">🍪</div><h2>Бисквитки</h2>' +
+      '<p>Използваме бисквитки, за да подобрим сайта и рекламите си.</p>' +
+      '<div class="cbBtns"><button type="button" class="cbYes">Приемам</button><button type="button" class="cbNo">Отказвам</button></div></div>';
     document.body.appendChild(d);
     document.body.classList.add("hasCookieBar");
     function close(v){ store(KEY, v); d.remove(); document.body.classList.remove("hasCookieBar"); }
@@ -96,14 +97,12 @@
   }
   function priceHidden(){ clearTimeout(cartTimer); }
 
-  // Lead — поръчката е изпратена; eventID — за Conversions API без двойно броене
-  var leadSent = {};
-  function lead(value, promo, key){
-    var k = String(key || "");
-    if(k && leadSent[k]) return null;
+  // Lead — човекът е настроил маса и е натиснал „Калкулирай цена“ (веднъж на сесия); eventID — за Conversions API без двойно броене
+  function lead(value, promo){
+    if(sess("mpr-ev-lead")) return null;
     var id = uuid(), p = { value:Math.round((+value || 0) * 100) / 100, currency:"EUR" };
     if(promo) p.promo_code = promo;
-    if(track("Lead", p, { eventID:id })){ if(k) leadSent[k] = 1; return id; }
+    if(track("Lead", p, { eventID:id })){ sess("mpr-ev-lead", "1"); return id; }
     return null;
   }
 
