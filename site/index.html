@@ -43,6 +43,8 @@
   .row3{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
   @media (max-width:520px){ .row3{grid-template-columns:1fr} }
   .row3 .hint,.f-advBox .row .hint,.f-splashBox .row .hint{display:block}
+  .cbWalls{display:grid;grid-template-columns:repeat(4,auto);justify-content:start;gap:4px 18px} .cbWalls .toggle{margin:6px 0}
+  @media (max-width:520px){ .cbWalls{grid-template-columns:repeat(2,auto)} }
   .f-advBox select,.f-advBox input{margin-top:3px}
   .tplBox{margin:4px 0 6px} .tplHead{display:flex;flex-direction:column;gap:2px;margin-bottom:10px} .tplHead b{font-size:16px}
   .tplGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
