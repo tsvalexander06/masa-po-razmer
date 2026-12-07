@@ -4139,7 +4139,8 @@
               ["prof","Профил на краката","мм",30], ["edge","Кант на рафта (надолу)","мм",30], ["ret","Сгъвка навътре","мм",12]] }
     ,
     cab: { name:"Шкаф (отворен)", html:p => cabHtml(p),
-      fields:[["open","Отворена страна","","front", [["front","отпред (както на скицата)"],["front2","отпред и отзад — проходен"],["side","отстрани — отдясно"],["sides","отстрани — отляво и отдясно"]]],
+      fields:[["w_back","Задна стена","","yes", [["yes","има"],["no","няма — отворено"]]], ["w_left","Лява стена","","yes", [["yes","има"],["no","няма — отворено"]]],
+              ["w_right","Дясна стена","","yes", [["yes","има"],["no","няма — отворено"]]], ["w_front","Предна стена","","no", [["no","няма — отворено (както на скицата)"],["yes","има"]]],
               ["L","Дължина","мм",930], ["D","Дълбочина","мм",700], ["H","Височина (с крачетата)","мм",880], ["legH","Под шкафа (от пода до долната рамка)","мм",120],
               ["shelves","Рафтове отвътре","бр.",1], ["shelfH","Рафтът — горна страна от пода","мм (празно = по средата)",""],
               ["prof","Профил на рамката и краката","мм",30], ["edge","Кант на плота","мм",30], ["sEdge","Кант на рафта (надолу)","мм",20], ["sRet","Сгъвка на рафта навътре","мм",12],
@@ -4448,7 +4449,10 @@
     const n = (k, d) => { const v = +p[k]; return isFinite(v) && v > 0 ? v : d; };
     const L = n("L", 930), D = n("D", 700), H = n("H", 880), pr = n("prof", 30), e = n("edge", 30), sE = n("sEdge", 20), sR = n("sRet", 12), an = n("angle", 20);
     const legH = n("legH", 120), feet = +p.feet > 0 ? +p.feet : 0, panUp = n("panUp", 20), fg = 2, th = 1.5, ns = Math.max(0, Math.round(+p.shelves >= 0 && p.shelves !== "" ? +p.shelves : 1));
-    const openKey = CAB_OPEN[p.open] ? p.open : "front", open = CAB_OPEN[openKey], closed = CAB_FACES.filter(f => open.indexOf(f) < 0);
+    // стените — всяка по избор (w_back / w_right / w_front / w_left = "yes" / "no"); по-старо: p.open
+    const openKey = CAB_OPEN[p.open] ? p.open : "front";
+    const has = f => p["w_" + f] !== undefined && p["w_" + f] !== "" ? p["w_" + f] !== "no" : CAB_OPEN[openKey].indexOf(f) < 0;
+    const closed = CAB_FACES.filter(has), open = CAB_FACES.filter(f => !has(f));
     const x0 = fg, x1 = L - fg, z0 = fg, z1 = D - fg, fX = x1 - x0, fZ = z1 - z0;          // рамката (отвън) — в тавата на плота, на 2 мм от ръба
     const topY = H - th, tfY = topY - pr;                                                 // плотът / долу на горната рамка
     const bfY = legH, panY = bfY + pr;                                                    // долната рамка — на legH от пода; дъното — отгоре
@@ -4460,7 +4464,7 @@
     const wallH = H - e - bfY;                                                            // стените: от долу на долната рамка до канта на плота
     // стени: съседните затворени страни — от един лист, огънат около краката; свободният край се огъва около крака (pr)
     const faceW = f => (f === "back" || f === "front") ? fX : fZ;
-    const startAt = CAB_FACES.findIndex((f, i) => open.indexOf(f) >= 0 && open.indexOf(CAB_FACES[(i + 1) % 4]) < 0);
+    const startAt = open.length ? CAB_FACES.findIndex((f, i) => open.indexOf(f) >= 0 && open.indexOf(CAB_FACES[(i + 1) % 4]) < 0) : 3;   // всичко затворено — от задната
     const runs = []; let cur = null;
     for(let k = 1; k <= 4; k++){ const f = CAB_FACES[(startAt + k) % 4];
       if(open.indexOf(f) >= 0){ if(cur){ runs.push(cur); cur = null; } continue; }
@@ -4478,11 +4482,12 @@
     const shL = fX - 2, shD = fZ - 2, shelf = { w:shL + 2 * fS, h:shD + 2 * fS };         // рафт — тава, кант надолу + сгъвка
     const angLen = fZ - 2 * pr;                                                           // винкел — между предния и задния крак
     const ok = tops.every(y => y - sE - an > inBot + 20 && y < inTop - 20) && fX > 2 * pr + 100 && fZ > 2 * pr + 100 && wallH > 0 && legLen > 0;
-    return { L, D, H, pr, e, sE, sR, an, legH, feet, panUp, fg, th, ns:tops.length, tops, openKey, open, closed, x0, x1, z0, z1, fX, fZ, topY, tfY, bfY, panY,
+    return { L, D, H, pr, e, sE, sR, an, legH, feet, panUp, fg, th, ns:tops.length, tops, open, closed, x0, x1, z0, z1, fX, fZ, topY, tfY, bfY, panY,
              legLen, inBot, inTop, inner, wallH, walls, top, pan, panL, panD, shelf, shL, shD, angLen, fT, fS, fP, ok };
   }
-  const CAB_OPEN_TXT = { front:"отворен отпред", front2:"отворен отпред и отзад (проходен)", side:"отворен отстрани (отдясно)", sides:"отворен отстрани (отляво и отдясно)" };
   const CAB_FACE_TXT = { back:"задна", right:"дясна", front:"предна", left:"лява" };
+  const CAB_SIDE_TXT = { back:"отзад", right:"отдясно", front:"отпред", left:"отляво" };
+  const cabOpenTxt = g => !g.open.length ? "затворен от 4-те страни" : !g.closed.length ? "без стени (само рамка, плот, дъно и рафт)" : "отворен " + g.open.map(f => CAB_SIDE_TXT[f]).join(" и ");
   function cabSvg(p, opt){
     opt = opt || {}; const g = cabGeo(p), boxes = [], t = g.th, pr = g.pr;
     const B = (x, y, z, w, h, d, kind) => { if(w > 0.1 && h > 0.1 && d > 0.1) boxes.push({ x0:x, y0:y, z0:z, x1:x + w, y1:y + h, z1:z + d, kind }); };
@@ -4628,9 +4633,9 @@
   }
   function cabHtml(p){
     const g = cabGeo(p), v = cabViews(p), rows = cabRows(p), pp = cabPrice(p), tb = "Профил " + g.pr + "×" + g.pr;
-    return '<div class="card rdycard"><h2>Шкаф — ' + esc(CAB_OPEN_TXT[g.openKey]) + '</h2>' +
+    return '<div class="card rdycard"><h2>Шкаф — ' + esc(cabOpenTxt(g)) + '</h2>' +
       '<div class="printsum"><b>' + g.L + ' × ' + g.D + ' × ' + g.H + ' мм</b> · рамка и крака от профил ' + g.pr + '×' + g.pr + ' с регулируеми крачета · ' +
-        'отгоре плот (тава 1.5 мм, кант ' + g.e + ' мм) · затворени: <b>' + g.closed.map(f => CAB_FACE_TXT[f]).join(", ") + '</b> (лист 1.5 мм) · ' +
+        'отгоре плот (тава 1.5 мм, кант ' + g.e + ' мм) · ' + (g.closed.length ? 'стени: <b>' + g.closed.map(f => CAB_FACE_TXT[f]).join(", ") + '</b> (лист 1.5 мм)' : '<b>без стени</b>') + ' · ' +
         'дъно на ' + fmt(g.panY + g.th) + ' мм от пода (тава с кант нагоре) · ' + (g.ns ? '<b>' + g.ns + (g.ns > 1 ? ' рафта' : ' рафт') + '</b> отвътре на ' + g.tops.map(y => fmt(y)).join(", ") + ' мм' : 'без рафт') + '</div>' +
       (!g.ok ? '<div class="warnbox">⚠ Размерите не стават — проверете височината, рафтовете и височината под шкафа.</div>' : '') +
       '<div class="rdy3d">' + cabSvg(p) + '</div><div class="rdyviews">' + v.front + v.side + '</div></div>' +
