@@ -209,14 +209,14 @@
         <div><label>Дълбочина <span class="hint">(мм)</span></label><input type="number" class="f-cbD" value="700" min="350" max="900" step="10"></div>
         <div><label>Височина <span class="hint">(мм)</span></label><input type="number" class="f-cbH" value="880" min="500" max="1100" step="10"></div>
       </div>
-      <label>Стени <span class="hint">(махнете отметката, където трябва да е отворено)</span></label>
+      <label>Капаци <span class="hint">(отметнете страните, които да са затворени)</span></label>
       <div class="cbWalls">
         <label class="toggle"><input type="checkbox" class="f-cbW" data-w="back" checked> Задна</label>
-        <label class="toggle"><input type="checkbox" class="f-cbW" data-w="left" checked> Лява</label>
-        <label class="toggle"><input type="checkbox" class="f-cbW" data-w="right" checked> Дясна</label>
+        <label class="toggle"><input type="checkbox" class="f-cbW" data-w="left"> Лява</label>
+        <label class="toggle"><input type="checkbox" class="f-cbW" data-w="right"> Дясна</label>
         <label class="toggle"><input type="checkbox" class="f-cbW" data-w="front"> Предна</label>
       </div>
-      <label>Рафтове отвътре</label>
+      <label>Рафт по средата <span class="hint">(долният плот е винаги)</span></label>
       <select class="f-cbSh"><option value="0">без рафт</option><option value="1" selected>1 рафт</option><option value="2">2 рафта</option></select>
       <p class="info f-cbInfo"></p>
       <label>Брой</label>
@@ -242,7 +242,7 @@
     { id:"gn",      name:"Тясна маса със стелаж GN",   desc:"Тавите GN 1/1 влизат между двата крака",        v:{ L:420, D:650, baseOn:false, gn:true } },
     { id:"cstand2", name:"Стойка за конвектомат — 2 отделения", desc:"Плот отгоре, тави GN 1/1 отляво и отдясно", cstand:{ sections:2 }, v:{} },
     { id:"cstand1", name:"Стойка за конвектомат — 1 отделение", desc:"Плот отгоре, тави GN 1/1 от едната страна", cstand:{ sections:1 }, v:{} },
-    { id:"cab",     name:"Шкаф",                       desc:"Отворен шкаф с плот и рафт — стените по избор", cab:true, v:{} },
+    { id:"cab",     name:"Шкаф",                       desc:"Масичка с рафт и капак отзад — капаците по избор", cab:true, v:{} },
     { id:"shelv",   name:"Стелаж",                     desc:"Рафтове от инокс, 6 крака — за склад и хладилна камера", shelv:true, v:{} },
     { id:"rack",    name:"Стойка за тави за миялна",   desc:"Тавите на миялната машина стоят на ръб между праговете", rack:true, v:{} },
     { id:"six",     name:"Маса с 6 крака",             desc:"Дълга маса, долен плот в едната част",          v:{ L:2000, D:700, splashOn:true, legs6:true }, hide:["legs6", "gn"] },
@@ -791,11 +791,11 @@
         t.card.querySelectorAll('.f-cbW').forEach(c => v["w_" + c.dataset.w] = c.checked ? "yes" : "no");
         const pv = Object.assign({}, CAB_STD, v), g = cabGeo(pv); t.vals = v;
         svgInto(q('.draw'), cabSvg(pv, { uid:"cbc" + i }));
-        q('.f-cbInfo').textContent = "Шкаф — " + cabOpenTxt(g) + " · плот от инокс 1.5 мм · " + (g.closed.length ? "стени: " + g.closed.map(f => CAB_FACE_TXT[f]).join(", ") : "без стени") +
-          " · " + (g.ns ? g.ns + (g.ns > 1 ? " рафта" : " рафт") + " (на " + g.tops.map(y => rf(y)).join(", ") + " мм от пода)" : "без рафт") + " · дъно на " + rf(g.panY + g.th) + " мм · рамка 30×30 с регулируеми крачета.";
+        q('.f-cbInfo').textContent = "Шкаф — " + cabOpenTxt(g) + " · плот от инокс 1.5 мм · долен плот на " + rf(g.baseH) + " мм" +
+          (g.ns ? " · " + g.ns + (g.ns > 1 ? " рафта" : " рафт") + " на " + g.tops.map(y => rf(y)).join(", ") + " мм" : "") + " · 4 крака 30×30 с регулируеми крачета.";
         t.problems = g.ok ? [] : ["Шкафът не може да се направи с тези размери."];
         { const box = q('.f-errors'); box.hidden = !t.problems.length; box.innerHTML = t.problems.length ? '<b>Шкафът не може да се направи така:</b><ul>' + t.problems.map(x => '<li>' + esc(x) + '</li>').join("") + '</ul>' : ""; }
-        t.specText = "🗄 ШКАФ\n──────────────\nРазмер:     " + v.L + " × " + v.D + " × " + v.H + " мм\nСтени:      " + (g.closed.length ? g.closed.map(f => CAB_FACE_TXT[f]).join(", ") : "няма") + " (" + cabOpenTxt(g) + ")\nРафтове:    " + g.ns + "\nБрой:       " + v.qty + "\n";
+        t.specText = "🗄 ШКАФ\n──────────────\nРазмер:     " + v.L + " × " + v.D + " × " + v.H + " мм\nКапаци:     " + (g.closed.length ? g.closed.map(f => CAB_FACE_TXT[f]).join(", ") : "няма") + "\nРафтове:    " + g.ns + " (+ долен плот)\nБрой:       " + v.qty + "\n";
         return;
       }
       if(t.kind === "shelv"){   // стелаж: 6 крака, рафтове от 2 половинки; най-долният на 450, най-горният на височината, другите по равно
@@ -1638,76 +1638,65 @@
   }
   function shelvClient(r){ const q = shelvParts(r); return { mat:q.mat, lab:q.lab, client:q.client }; }
   /* ===== ШКАФ (отворен) — ДРЪЖ ИДЕНТИЧНО в app.js и admin/admin.js =====
-     Рамка от профил 30×30: 4 крака (с регулируеми крачета), горна и долна рамка. Отгоре — плот (тава с кант надолу).
-     Затворените страни — ламарина, заварена отвън на рамката (съседните — от един лист, огънат около краката).
-     Дъно — тава с кант нагоре, лежи на долната рамка. Рафт(ове) отвътре — тава с кант надолу, стъпва на винкели 20×20 отляво и отдясно. */
-  const CAB_FACES = ["back", "right", "front", "left"];   // по реда около шкафа (отгоре, по часовника)
-  const CAB_OPEN = { front:["front"], front2:["front", "back"], side:["right"], sides:["left", "right"] };
+     Като нормална маса: 4 крака от профил 30×30 (с регулируеми крачета), заварени в ъглите на плота (тава с кант 30 + 12).
+     Долният плот и рафтът(овете) — тави с кант надолу + сгъвка, врязани в краката и заварени (като долния плот на маса).
+     Стените (капаците) — лист, залепен (заварен) отвън на краката; всяка по избор (w_back / w_left / w_right / w_front). Без рамки и винкели. */
+  const CAB_FACES = ["back", "right", "front", "left"];   // по реда около шкафа
+  const CAB_OPEN = { front:["front"], front2:["front", "back"], side:["right"], sides:["left", "right"] };   // по-стари записи (p.open)
   function cabGeo(p){
     const n = (k, d) => { const v = +p[k]; return isFinite(v) && v > 0 ? v : d; };
-    const L = n("L", 930), D = n("D", 700), H = n("H", 880), pr = n("prof", 30), e = n("edge", 30), sE = n("sEdge", 20), sR = n("sRet", 12), an = n("angle", 20);
-    const legH = n("legH", 120), feet = +p.feet > 0 ? +p.feet : 0, panUp = n("panUp", 20), fg = 2, th = 1.5, ns = Math.max(0, Math.round(+p.shelves >= 0 && p.shelves !== "" ? +p.shelves : 1));
-    // стените — всяка по избор (w_back / w_right / w_front / w_left = "yes" / "no"); по-старо: p.open
+    const L = n("L", 930), D = n("D", 700), H = n("H", 880), pr = n("prof", 30), e = n("edge", 30), r = n("ret", 12), sE = n("sEdge", 20), sR = n("sRet", 12);
+    const baseH = n("baseH", 150), feet = +p.feet > 0 ? +p.feet : 0, fg = 2, th = 1.5;
+    const ns = Math.max(0, Math.min(5, Math.round(p.shelves === undefined || p.shelves === "" ? 1 : +p.shelves || 0)));
     const openKey = CAB_OPEN[p.open] ? p.open : "front";
     const has = f => p["w_" + f] !== undefined && p["w_" + f] !== "" ? p["w_" + f] !== "no" : CAB_OPEN[openKey].indexOf(f) < 0;
     const closed = CAB_FACES.filter(has), open = CAB_FACES.filter(f => !has(f));
-    const x0 = fg, x1 = L - fg, z0 = fg, z1 = D - fg, fX = x1 - x0, fZ = z1 - z0;          // рамката (отвън) — в тавата на плота, на 2 мм от ръба
-    const topY = H - th, tfY = topY - pr;                                                 // плотът / долу на горната рамка
-    const bfY = legH, panY = bfY + pr;                                                    // долната рамка — на legH от пода; дъното — отгоре
-    const legLen = tfY - feet;                                                            // кракът: от крачето до горната рамка
-    const inBot = panY + th, inTop = tfY, inner = inTop - inBot;                          // светло вътре (от дъното до горната рамка)
-    let tops = Array.isArray(p.shelfAt) ? p.shelfAt : [];
+    const x0 = fg, x1 = L - fg, z0 = fg, z1 = D - fg, fX = x1 - x0, fZ = z1 - z0;          // краката — в ъглите, вътре в канта на плота
+    const topY = H - th, legLen = topY - feet;                                            // кракът: от крачето до плота
+    const inTop = topY, base = baseH;                                                     // долният плот — горната му страна на baseH от пода
+    let tops = [];
     if(+p.shelfH > 0 && ns === 1) tops = [+p.shelfH];
-    if(!tops.length) tops = Array.from({ length:ns }, (_, i) => Math.round((inBot + inner * (i + 1) / (ns + 1)) / 10) * 10);   // по равно (1 рафт — по средата)
-    const wallH = H - e - bfY;                                                            // стените: от долу на долната рамка до канта на плота
-    // стени: съседните затворени страни — от един лист, огънат около краката; свободният край се огъва около крака (pr)
+    if(!tops.length) tops = Array.from({ length:ns }, (_, i) => Math.round((base + (inTop - base) * (i + 1) / (ns + 1)) / 10) * 10);   // по равно (1 рафт — по средата)
+    const wallY0 = base - sE, wallH = H - e - wallY0;                                     // капаците: от долу на канта на долния плот до канта на плота
+    // капаци: съседните затворени страни — от един лист, огънат при краката (ако се събира в листа)
     const faceW = f => (f === "back" || f === "front") ? fX : fZ;
-    const startAt = open.length ? CAB_FACES.findIndex((f, i) => open.indexOf(f) >= 0 && open.indexOf(CAB_FACES[(i + 1) % 4]) < 0) : 3;   // всичко затворено — от задната
+    const startAt = open.length ? CAB_FACES.findIndex((f, i) => open.indexOf(f) >= 0 && open.indexOf(CAB_FACES[(i + 1) % 4]) < 0) : 3;
     const runs = []; let cur = null;
     for(let k = 1; k <= 4; k++){ const f = CAB_FACES[(startAt + k) % 4];
       if(open.indexOf(f) >= 0){ if(cur){ runs.push(cur); cur = null; } continue; }
       if(!cur) cur = []; cur.push(f); }
     if(cur) runs.push(cur);
     const walls = [];
-    runs.forEach(r => {   // ако е по-дълъг от най-дългия лист — разделя се
-      let piece = [];
-      const flush = () => { if(piece.length){ const w = piece.reduce((a, f) => a + faceW(f), 0) + 2 * pr; walls.push({ faces:piece.slice(), w, bends:piece.length - 1 + 2 }); piece = []; } };
-      r.forEach(f => { const w = piece.reduce((a, q) => a + faceW(q), 0) + faceW(f) + 2 * pr; if(piece.length && w > 2500 - 10) flush(); piece.push(f); });
+    runs.forEach(rn => { let piece = [];
+      const flush = () => { if(piece.length){ walls.push({ faces:piece.slice(), w:piece.reduce((a, f) => a + faceW(f), 0), bends:piece.length - 1 }); piece = []; } };
+      rn.forEach(f => { if(piece.length && piece.reduce((a, q) => a + faceW(q), 0) + faceW(f) > 2500 - 10) flush(); piece.push(f); });
       flush(); });
-    const fT = e - 2, fS = sE + Math.max(0, sR - PRICE.stretch) - PRICE.shelfCut / 2, fP = panUp - 2;
-    const top = { w:L + 2 * fT, h:D + 2 * fT };                                          // плот — тава, кант e надолу
-    const panL = fX - 2, panD = fZ - 2, pan = { w:panL + 2 * fP, h:panD + 2 * fP };        // дъно — тава, кант нагоре, между краката (изрези)
-    const shL = fX - 2, shD = fZ - 2, shelf = { w:shL + 2 * fS, h:shD + 2 * fS };         // рафт — тава, кант надолу + сгъвка
-    const angLen = fZ - 2 * pr;                                                           // винкел — между предния и задния крак
-    const ok = tops.every(y => y - sE - an > inBot + 20 && y < inTop - 20) && fX > 2 * pr + 100 && fZ > 2 * pr + 100 && wallH > 0 && legLen > 0;
-    return { L, D, H, pr, e, sE, sR, an, legH, feet, panUp, fg, th, ns:tops.length, tops, open, closed, x0, x1, z0, z1, fX, fZ, topY, tfY, bfY, panY,
-             legLen, inBot, inTop, inner, wallH, walls, top, pan, panL, panD, shelf, shL, shD, angLen, fT, fS, fP, ok };
+    const fT = e + Math.max(0, r - PRICE.stretch) - PRICE.topCut / 2, fS = sE + Math.max(0, sR - PRICE.stretch) - PRICE.shelfCut / 2;
+    const top = { w:L + 2 * fT, h:D + 2 * fT };                                           // плот — тава, кант e + сгъвка r, изрези за краката
+    const shL = fX, shD = fZ, shelf = { w:shL + 2 * fS, h:shD + 2 * fS };                 // долен плот и рафт — по външното на краката, изрези в ъглите
+    const ok = tops.every(y => y - sE > base + 60 && y < inTop - 60) && fX > 2 * pr + 100 && fZ > 2 * pr + 100 && wallH > 0 && legLen > 0 && base - sE > 30;
+    return { L, D, H, pr, e, r, sE, sR, baseH:base, feet, fg, th, ns:tops.length, tops, open, closed, x0, x1, z0, z1, fX, fZ, topY,
+             legLen, wallY0, wallH, walls, top, shL, shD, shelf, fT, fS, ok, notchT:fT + pr, notchS:fS + pr };
   }
   const CAB_FACE_TXT = { back:"задна", right:"дясна", front:"предна", left:"лява" };
   const CAB_SIDE_TXT = { back:"отзад", right:"отдясно", front:"отпред", left:"отляво" };
-  const cabOpenTxt = g => !g.open.length ? "затворен от 4-те страни" : !g.closed.length ? "без стени (само рамка, плот, дъно и рафт)" : "отворен " + g.open.map(f => CAB_SIDE_TXT[f]).join(" и ");
+  const cabOpenTxt = g => !g.open.length ? "затворен от 4-те страни" : !g.closed.length ? "без капаци (като маса)" : g.closed.length === 1 ? "с капак " + CAB_SIDE_TXT[g.closed[0]] : "с капаци " + g.closed.map(f => CAB_SIDE_TXT[f]).join(", ");
   function cabSvg(p, opt){
     opt = opt || {}; const g = cabGeo(p), boxes = [], t = g.th, pr = g.pr;
     const B = (x, y, z, w, h, d, kind) => { if(w > 0.1 && h > 0.1 && d > 0.1) boxes.push({ x0:x, y0:y, z0:z, x1:x + w, y1:y + h, z1:z + d, kind }); };
-    [g.x0, g.x1 - pr].forEach(x => [g.z0, g.z1 - pr].forEach(z => B(x, g.feet, z, pr, g.legLen, pr, "leg")));          // крака
-    [g.z0, g.z1 - pr].forEach(z => B(g.x0, g.tfY, z, g.fX, pr, pr, "rail")); [g.x0, g.x1 - pr].forEach(x => B(x, g.tfY, g.z0 + pr, pr, pr, g.fZ - 2 * pr, "rail"));   // горна рамка
-    [g.z0, g.z1 - pr].forEach(z => B(g.x0 + pr, g.bfY, z, g.fX - 2 * pr, pr, pr, "rail")); [g.x0, g.x1 - pr].forEach(x => B(x, g.bfY, g.z0 + pr, pr, pr, g.fZ - 2 * pr, "rail"));   // долна рамка
+    // крака — на парчета между плотовете (минават през изрезите)
+    const cuts = [g.feet]; [g.baseH].concat(g.tops).sort((a, b) => a - b).forEach(y => cuts.push(y - g.sE, y)); cuts.push(g.topY);
+    [g.x0, g.x1 - pr].forEach(x => [g.z0, g.z1 - pr].forEach(z => { for(let i = 0; i < cuts.length; i += 2) B(x, cuts[i], z, pr, cuts[i + 1] - cuts[i], pr, "leg"); }));
     // плот — тава: плоча + 4 канта надолу
     const yE = g.H - g.e; B(0, g.topY, 0, g.L, t, g.D, "top");
     B(0, yE, 0, t, g.e - t, g.D, "top"); B(g.L - t, yE, 0, t, g.e - t, g.D, "top"); B(t, yE, 0, g.L - 2 * t, g.e - t, t, "top"); B(t, yE, g.D - t, g.L - 2 * t, g.e - t, t, "top");
-    // дъно — тава с кант нагоре (между краката)
-    const px0 = g.x0 + 1, pz0 = g.z0 + 1, py = g.panY;
-    B(px0 + pr, py, pz0, g.panL - 2 * pr, t, g.panD, "pan"); B(px0, py, pz0 + pr, pr, t, g.panD - 2 * pr, "pan"); B(px0 + g.panL - pr, py, pz0 + pr, pr, t, g.panD - 2 * pr, "pan");
-    B(px0 + pr, py + t, pz0, g.panL - 2 * pr, g.panUp, t, "pan"); B(px0 + pr, py + t, pz0 + g.panD - t, g.panL - 2 * pr, g.panUp, t, "pan");
-    B(px0, py + t, pz0 + pr, t, g.panUp, g.panD - 2 * pr, "pan"); B(px0 + g.panL - t, py + t, pz0 + pr, t, g.panUp, g.panD - 2 * pr, "pan");
-    // рафтове: плоча + кантове надолу; стъпват на винкели отляво и отдясно
-    g.tops.forEach(y => { const sx = g.x0 + 1, sz = g.z0 + 1, yE2 = y - g.sE;
-      B(sx + pr, y - t, sz, g.shL - 2 * pr, t, g.shD, "sh"); B(sx, y - t, sz + pr, pr, t, g.shD - 2 * pr, "sh"); B(sx + g.shL - pr, y - t, sz + pr, pr, t, g.shD - 2 * pr, "sh");
+    // долен плот и рафтове — плоча (по външното на краката) + кант надолу между краката
+    [g.baseH].concat(g.tops).forEach(y => { const sx = g.x0, sz = g.z0, yE2 = y - g.sE;
+      B(sx, y - t, sz, g.shL, t, g.shD, "sh");
       B(sx + pr, yE2, sz, g.shL - 2 * pr, g.sE - t, t, "sh"); B(sx + pr, yE2, sz + g.shD - t, g.shL - 2 * pr, g.sE - t, t, "sh");
-      B(sx, yE2, sz + pr, t, g.sE - t, g.shD - 2 * pr, "sh"); B(sx + g.shL - t, yE2, sz + pr, t, g.sE - t, g.shD - 2 * pr, "sh");
-      [[g.x0, 1], [g.x1, -1]].forEach(([x, d]) => { const ya = yE2 - 2; B(d > 0 ? x : x - g.an, ya, g.z0 + pr, g.an, 2, g.angLen, "ang"); B(d > 0 ? x : x - 2, ya - g.an + 2, g.z0 + pr, 2, g.an, g.angLen, "ang"); }); });
-    // стени отвън на рамката
-    const wy = g.bfY, wh = g.wallH;
+      B(sx, yE2, sz + pr, t, g.sE - t, g.shD - 2 * pr, "sh"); B(sx + g.shL - t, yE2, sz + pr, t, g.sE - t, g.shD - 2 * pr, "sh"); });
+    // капаци — отвън на краката
+    const wy = g.wallY0, wh = g.wallH;
     g.closed.forEach(f => {
       if(f === "back") B(g.x0, wy, g.z0 - t, g.fX, wh, t, "wall");
       if(f === "front") B(g.x0, wy, g.z1, g.fX, wh, t, "wall");
@@ -1724,8 +1713,7 @@
     const order = [], state = real.map(() => 0);
     const visit = i => { if(state[i]) return; state[i] = 1; before[i].forEach(visit); state[i] = 2; order.push(i); };
     real.map((b, i) => [b.x0 + b.y0 + b.z0, i]).sort((a, b) => a[0] - b[0]).forEach(([, i]) => visit(i));
-    const FILL = { leg:["url(#kT)", "url(#kF)", "url(#kR)"], rail:["url(#kT)", "url(#kF)", "url(#kR)"], top:["url(#kT)", "url(#kF)", "url(#kR)"], wall:["#e6edf5", "#d4dee9", "#bccadb"],
-                   pan:["#eef3f9", "#cfd9e5", "#b9c7d7"], sh:["#f1f6fb", "#d2dde9", "#b7c7d9"], ang:["#e2e8f0", "#cbd5e1", "#b6c2d1"] };
+    const FILL = { leg:["url(#kT)", "url(#kF)", "url(#kR)"], top:["url(#kT)", "url(#kF)", "url(#kR)"], wall:["#e6edf5", "#d4dee9", "#bccadb"], sh:["#f1f6fb", "#d2dde9", "#b7c7d9"] };
     const polys = [];
     order.forEach(i => { const b = real[i], f = FILL[b.kind], c = (x, y, z) => P(x, y, z);
       polys.push({ f:f[2], pts:[c(b.x1, b.y0, b.z0), c(b.x1, b.y1, b.z0), c(b.x1, b.y1, b.z1), c(b.x1, b.y0, b.z1)] });
@@ -1736,7 +1724,7 @@
     const ex = (a, b) => ext.push([P(...a), P(...b)]);
     dim([0, 0, g.D + off], [g.L, 0, g.D + off], String(g.L), 0, 18, "middle"); ex([0, 0, g.D], [0, 0, g.D + off]); ex([g.L, 0, g.D], [g.L, 0, g.D + off]);
     dim([g.L + off, 0, 0], [g.L + off, 0, g.D], String(g.D), 8, 4, "start"); ex([g.L, 0, 0], [g.L + off, 0, 0]); ex([g.L, 0, g.D], [g.L + off, 0, g.D]);
-    dim([g.L + off * 0.35, 0, 0], [g.L + off * 0.35, g.H, 0], String(g.H), 8, 0, "start"); ex([g.L, g.H, 0], [g.L + off * 0.35, g.H, 0]); ex([g.L, 0, 0], [g.L + off * 0.35, 0, 0]);   // височината — зад дясната стена
+    dim([g.L + off * 0.35, 0, 0], [g.L + off * 0.35, g.H, 0], String(g.H), 8, 0, "start"); ex([g.L, g.H, 0], [g.L + off * 0.35, g.H, 0]); ex([g.L, 0, 0], [g.L + off * 0.35, 0, 0]);   // височината — отзад вдясно
     if(opt.noDims){ dims.length = 0; ext.length = 0; }
     let mi = [1e9, 1e9], ma = [-1e9, -1e9]; const acc = v => { mi = [Math.min(mi[0], v.x), Math.min(mi[1], v.y)]; ma = [Math.max(ma[0], v.x), Math.max(ma[1], v.y)]; };
     polys.forEach(q => q.pts.forEach(acc)); dims.forEach(d => { acc(d.a); acc(d.b); });
@@ -1754,28 +1742,25 @@
     return s + '</svg>';
   }
   function cabPrice(p){
-    const g = cabGeo(p), wcm = 2 * g.pr / 10, lines = [], labour = [];
+    const g = cabGeo(p), wcm = 2 * g.pr / 10, lines = [], labour = [], nsh = 1 + g.ns;
     const sheet = (label, w, h, qty) => { const sh = blankCost(w, h);
       lines.push(["Лист 1.5 мм — " + label, (qty > 1 ? qty + " × " : "") + rf(w) + " × " + rf(h) + (sh.t ? " от лист " + sh.t.W + "×" + sh.t.H + (sh.f > PRICE.fullSheetAt ? " (цял)" : " (" + Math.round(sh.f * 100) + "%)") : ""), qty * sh.c]); };
     sheet("плот", g.top.w, g.top.h, 1);
-    g.walls.forEach(w => sheet("стена (" + w.faces.map(f => CAB_FACE_TXT[f]).join(" + ") + ")", w.w, g.wallH, 1));
-    sheet("дъно", g.pan.w, g.pan.h, 1);
-    if(g.ns) sheet(g.ns > 1 ? "рафтове" : "рафт", g.shelf.w, g.shelf.h, g.ns);
-    const m = (4 * g.legLen + 2 * g.fX + 2 * g.fZ + 2 * (g.fX - 2 * g.pr) + 2 * (g.fZ - 2 * g.pr)) / 1000, mA = 2 * g.ns * g.angLen / 1000;
-    lines.push(["Профил " + g.pr + "×" + g.pr, rf(m) + " м × " + tubeMOf(g.pr).toFixed(2) + " €/м", m * tubeMOf(g.pr)]);
-    if(g.ns) lines.push(["Винкел " + g.an + "×" + g.an, rf(mA) + " м × " + PRICE.angleM.toFixed(2) + " €/м", mA * PRICE.angleM]);
+    sheet(g.ns ? "долен плот и рафт" + (g.ns > 1 ? "ове" : "") : "долен плот", g.shelf.w, g.shelf.h, nsh);
+    g.walls.forEach(w => sheet("капак (" + w.faces.map(f => CAB_FACE_TXT[f]).join(" + ") + ")", w.w, g.wallH, 1));
+    const m = 4 * g.legLen / 1000;
+    lines.push(["Профил " + g.pr + "×" + g.pr, "4 крака × " + rf(g.legLen) + " = " + rf(m) + " м × " + tubeMOf(g.pr).toFixed(2) + " €/м", m * tubeMOf(g.pr)]);
     lines.push(["Регулируеми крачета", "4 × " + PRICE.capEach.toFixed(2) + " €", 4 * PRICE.capEach]);
-    const tubeJ = 4 + 4 + 8, angJ = 2 * g.ns * 2;   // горна рамка (4 ъгъла) + 4 крака под нея + долна рамка (4 греди × 2 края)
-    const wallPts = g.walls.reduce((a, w) => a + Math.ceil(2 * (w.w + g.wallH) / 200), 0);   // стените: шев 2 см през 20 см по краищата
-    const bends = 4 + 4 + 8 * g.ns + g.walls.reduce((a, w) => a + w.bends, 0);
-    labour.push(["Заварки — рамка", tubeJ + " шева × " + rf(wcm) + " см × " + PRICE.weldPerCm.toFixed(2) + " €", tubeJ * wcm * PRICE.weldPerCm]);
-    if(g.ns) labour.push(["Заварки — винкели", angJ + " края × " + PRICE.weldAngleCm + " см × " + PRICE.weldPerCm.toFixed(2) + " €", angJ * PRICE.weldAngleCm * PRICE.weldPerCm]);
-    if(wallPts) labour.push(["Заварки — стени към рамката", wallPts + " × 2 см × " + PRICE.weldPerCm.toFixed(2) + " €", wallPts * 2 * PRICE.weldPerCm]);
-    labour.push(["Огъвания", bends + " × " + PRICE.bend.toFixed(2) + " € (плот 4, дъно 4" + (g.ns ? ", рафт 8" + (g.ns > 1 ? " × " + g.ns : "") : "") + ", стени " + g.walls.reduce((a, w) => a + w.bends, 0) + ")", bends * PRICE.bend]);
+    const joints = 4 * (1 + nsh);   // всеки крак — към плота и към всеки долен плот / рафт
+    const wallPts = g.walls.reduce((a, w) => a + Math.ceil(2 * (w.w + g.wallH) / 200), 0);   // капаците: шев 2 см през 20 см по краищата
+    const wb = g.walls.reduce((a, w) => a + w.bends, 0), bends = 8 + 8 * nsh + wb;
+    labour.push(["Заварки — крака", joints + " шева × " + rf(wcm) + " см × " + PRICE.weldPerCm.toFixed(2) + " €", joints * wcm * PRICE.weldPerCm]);
+    if(wallPts) labour.push(["Заварки — капаци към краката", wallPts + " × 2 см × " + PRICE.weldPerCm.toFixed(2) + " €", wallPts * 2 * PRICE.weldPerCm]);
+    labour.push(["Огъвания", bends + " × " + PRICE.bend.toFixed(2) + " € (плот 8, долен плот" + (g.ns ? " и рафт" : "") + " по 8" + (wb ? ", капаци " + wb : "") + ")", bends * PRICE.bend]);
     const mat = lines.reduce((a, l) => a + l[2], 0), lab = labour.reduce((a, l) => a + l[2], 0);
     return { g, lines, labour, mat, lab, client:mat * (1 + PRICE.markupPct / 100) + lab, cost:mat + lab };
   }
-  const CAB_STD = { L:930, D:700, H:880, legH:120, shelves:1, w_back:"yes", w_left:"yes", w_right:"yes", w_front:"no" };
+  const CAB_STD = { L:930, D:700, H:880, baseH:150, shelves:1, w_back:"yes", w_left:"no", w_right:"no", w_front:"no" };
   function cabClient(r){ const q = cabPrice(Object.assign({}, CAB_STD, r || {})); return { mat:q.mat, lab:q.lab, client:q.client }; }
 
   /* Tamper-evidence signature over the order (HMAC-SHA256).
