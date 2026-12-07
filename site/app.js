@@ -1684,15 +1684,14 @@
   function cabSvg(p, opt){
     opt = opt || {}; const g = cabGeo(p), boxes = [], t = g.th, pr = g.pr;
     const B = (x, y, z, w, h, d, kind) => { if(w > 0.1 && h > 0.1 && d > 0.1) boxes.push({ x0:x, y0:y, z0:z, x1:x + w, y1:y + h, z1:z + d, kind }); };
-    // крака — на парчета между плотовете (минават през изрезите)
-    const cuts = [g.feet]; [g.baseH].concat(g.tops).sort((a, b) => a - b).forEach(y => cuts.push(y - g.sE, y)); cuts.push(g.topY);
-    [g.x0, g.x1 - pr].forEach(x => [g.z0, g.z1 - pr].forEach(z => { for(let i = 0; i < cuts.length; i += 2) B(x, cuts[i], z, pr, cuts[i + 1] - cuts[i], pr, "leg"); }));
+    // крака — цели, от крачето до плота (долният плот и рафтът са с изрези около тях)
+    [g.x0, g.x1 - pr].forEach(x => [g.z0, g.z1 - pr].forEach(z => B(x, g.feet, z, pr, g.legLen, pr, "leg")));
     // плот — тава: плоча + 4 канта надолу
     const yE = g.H - g.e; B(0, g.topY, 0, g.L, t, g.D, "top");
     B(0, yE, 0, t, g.e - t, g.D, "top"); B(g.L - t, yE, 0, t, g.e - t, g.D, "top"); B(t, yE, 0, g.L - 2 * t, g.e - t, t, "top"); B(t, yE, g.D - t, g.L - 2 * t, g.e - t, t, "top");
     // долен плот и рафтове — плоча (по външното на краката) + кант надолу между краката
     [g.baseH].concat(g.tops).forEach(y => { const sx = g.x0, sz = g.z0, yE2 = y - g.sE;
-      B(sx, y - t, sz, g.shL, t, g.shD, "sh");
+      B(sx + pr, y - t, sz, g.shL - 2 * pr, t, g.shD, "sh"); B(sx, y - t, sz + pr, pr, t, g.shD - 2 * pr, "sh"); B(sx + g.shL - pr, y - t, sz + pr, pr, t, g.shD - 2 * pr, "sh");   // плочата — с изрези за краката
       B(sx + pr, yE2, sz, g.shL - 2 * pr, g.sE - t, t, "sh"); B(sx + pr, yE2, sz + g.shD - t, g.shL - 2 * pr, g.sE - t, t, "sh");
       B(sx, yE2, sz + pr, t, g.sE - t, g.shD - 2 * pr, "sh"); B(sx + g.shL - t, yE2, sz + pr, t, g.sE - t, g.shD - 2 * pr, "sh"); });
     // капаци — отвън на краката
