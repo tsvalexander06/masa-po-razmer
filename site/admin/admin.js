@@ -1959,6 +1959,22 @@
     });
 
     const s = 30, types = sheetTypes();
+    // стелажи, стойки за конвектомат и стойки за тави — от редовете им за рязане: листът — в общия разкрой, профил 30×30 — в прътите на краката,
+    // другите профили и винкели — в свои пръти, окомплектовката — към крачетата
+    const extraBars = {};
+    [].concat((o.shelvs || []).map((r, i) => ({ r, tag:"С" + (i + 1), rows:shelvRows(r) })), (o.cstands || []).map((r, i) => ({ r, tag:"К" + (i + 1), rows:cstandRows(r) })),
+      (o.racks || []).map((r, i) => ({ r, tag:"Т" + (i + 1), rows:rackRows(r) }))).forEach(({ r, tag, rows }) => {
+      const q = Math.max(1, +r.qty || 1);
+      for(let k = 0; k < q; k++){ const tk = q > 1 ? tag + "." + (k + 1) : tag;
+        rows.forEach(x => { const n = Math.max(0, +x.qty || 0);
+          if(/^Лист инокс/.test(x.mat)){ const m = String(x.size).match(/([\d.]+)\s*×\s*([\d.]+)/);
+            if(m) for(let j = 0; j < n; j++) sheetPieces.push({ th:1.5, label:tk + " " + x.part, w:+m[1], h:+m[2] }); }
+          else if(/^(Профил|Винкел)/.test(x.mat)){ const len = parseFloat(String(x.size));
+            if(len > 0) for(let j = 0; j < n; j++){ const pc = { label:tk + " " + x.part, len };
+              if(x.mat === "Профил " + s + "×" + s) tubePieces.push(pc); else (extraBars[x.mat] = extraBars[x.mat] || []).push(pc); } }
+          else if(x.mat === "Окомплектовка") feet += n; }); }
+    });
+    const extraPacks = Object.keys(extraBars).map(mat => ({ mat, pieces:extraBars[mat], pack:packBars(extraBars[mat], S.tubeStock, S.kerf) }));
     // offcuts from the store go first; a confirmed order is shown against the store as it was before confirming
     const done = o.cut;
     const stockAll = done ? INV.items.filter(x => !done.added.includes(x.id)).concat(done.used) : INV.items;
@@ -1989,7 +2005,10 @@
     const blankArea = sheetPieces.reduce((a, p) => a + Math.max(0, p.w) * Math.max(0, p.h), 0) / 1e6;
     const tubeM = tubePieces.reduce((a, p) => a + Math.max(0, p.len), 0) / 1000;
     const kgPerM = (s*s - Math.pow(Math.max(0, s - 2*S.tubeWall), 2)) * 0.00793;
-    const sheetKg = sheetPieces.reduce((a, p) => a + Math.max(0, p.w) * Math.max(0, p.h) * (+p.th || 1.5), 0) / 1e6 * 7.93, tubeKg = tubeM * kgPerM;
+    const profKg = mat => { const m = mat.match(/(\d+)×(\d+)/); if(!m) return 0; const a = +m[1], b = +m[2], w = /^Винкел/.test(mat) ? 3 : S.tubeWall;
+      return (/^Винкел/.test(mat) ? (a + b - w) * w : a * b - Math.max(0, a - 2 * w) * Math.max(0, b - 2 * w)) * 0.00793; };   // кг/м
+    const sheetKg = sheetPieces.reduce((a, p) => a + Math.max(0, p.w) * Math.max(0, p.h) * (+p.th || 1.5), 0) / 1e6 * 7.93,
+      tubeKg = tubeM * kgPerM + extraPacks.reduce((a, x) => a + x.pieces.reduce((b, p) => b + p.len, 0) / 1000 * profKg(x.mat), 0);
     const nTables = o.tables.reduce((a, t) => a + t.qty, 0), nParts = parts.reduce((a, r) => a + r.p.qty, 0);
 
     /* ---- price of the order ----
@@ -2044,9 +2063,10 @@
     });
     if(!allSheets.length) h += tot("Нови листове", "0 бр.", allUsed.length ? "всичко е от фира" : "няма детайли от лист");
     h += tot("Нова фира за склада", created.length + " бр.", created.length ? created.map(c => c.id + " (" + lw(c) + ")").join(", ") : "няма годни остатъци") +
-      (tubePieces.length ? tot("Тръба " + s + "×" + s + " (пръти по " + fmt(S.tubeStock / 1000) + " м)", bars.bars.length + " бр.", "общо " + tubeM.toFixed(2) + " м — само крака") +
-        tot(S.feet || nCabs ? "Регулируеми крачета / тапи" : "Тапи за краката", feet + " бр.", nCabs ? "по 4 на маса / шкаф" : "по 4 на маса") : '') +
-      tot("Тегло (ориентировъчно)", Math.round(sheetKg + tubeKg) + " кг", "лист " + Math.round(sheetKg) + " кг" + (tubeKg ? " + тръба " + Math.round(tubeKg) + " кг" : "")) +
+      (tubePieces.length ? tot("Тръба " + s + "×" + s + " (пръти по " + fmt(S.tubeStock / 1000) + " м)", bars.bars.length + " бр.", "общо " + tubeM.toFixed(2) + " м" + (nTables + nCabs && !(nShelvs + nCst + nRacks) ? " — само крака" : "")) +
+        '' : '') + extraPacks.map(x => tot(x.mat + " (пръти по " + fmt(S.tubeStock / 1000) + " м)", x.pack.bars.length + " бр.", "общо " + (x.pieces.reduce((a, p) => a + p.len, 0) / 1000).toFixed(2) + " м")).join("") +
+      (feet ? tot(S.feet || nCabs || nCst ? "Регулируеми крачета / тапи" : "Тапи за краката", feet + " бр.", nShelvs + nCst + nRacks + nCabs ? "по изделията" : "по 4 на маса") : '') +
+      tot("Тегло (ориентировъчно)", Math.round(sheetKg + tubeKg) + " кг", "лист " + Math.round(sheetKg) + " кг" + (tubeKg ? " + профили " + Math.round(tubeKg) + " кг" : "")) +
       '</div>';
     groups.forEach(gr => {
       const nest = gr.nest, money = v => nest.priced ? "€ " + v.toFixed(2) : v.toFixed(2) + " м²";
@@ -2169,12 +2189,14 @@
         allUsed.map(sh => sheetSvg(sh, "Фира " + sh.type.offcut.id + thTxt(sh))).join("") +
         allSheets.map((sh, i) => sheetSvg(sh, "Лист " + (i + 1) + thTxt(sh))).join("") + '</div></div>';
     }
-    if(bars.bars.length){
-      h += '<div class="card"><h2>Рязане на тръбите</h2><div class="muted">Пръти по ' + S.tubeStock + ' мм, ' + S.kerf + ' мм загуба на рез.</div>' +
-        bars.bars.map((b, i) => '<div class="bar"><div class="lbl">Прът ' + (i + 1) + ': ' +
+    const barsHtml = list => list.map((b, i) => '<div class="bar"><div class="lbl">Прът ' + (i + 1) + ': ' +
           b.cuts.map(c => fmt(c.len)).join(" + ") + ' · остатък ' + fmt(b.left) + ' мм</div><div class="track">' +
           b.cuts.map(c => '<div class="seg" style="flex:0 0 ' + (c.len / S.tubeStock * 100) + '%" title="' + esc(c.label + ' ' + fmt(c.len)) + '">' + fmt(c.len) + '</div>').join("") +
-          '</div></div>').join("") + '</div>';
+          '</div></div>').join("");
+    if(bars.bars.length || extraPacks.length){
+      h += '<div class="card"><h2>Рязане на тръбите' + (extraPacks.length ? ' и профилите' : '') + '</h2><div class="muted">Пръти по ' + S.tubeStock + ' мм, ' + S.kerf + ' мм загуба на рез.</div>' +
+        (bars.bars.length ? (extraPacks.length ? '<h3>Тръба ' + s + '×' + s + '</h3>' : '') + barsHtml(bars.bars) : '') +
+        extraPacks.map(x => '<h3>' + esc(x.mat) + '</h3>' + barsHtml(x.pack.bars) + (x.pack.over.length ? '<div class="warnbox">⚠ По-дълги от прът: ' + x.pack.over.map(c => esc(c.label) + ' ' + fmt(c.len)).join(", ") + '</div>' : '')).join("") + '</div>';
     }
     $("printView").innerHTML = hHead +
       (hDraw ? '<div class="docpart"><h2 class="parthead">1. Чертежи с размерите — за сглобяване</h2>' + hDraw + '</div>' : '') +
