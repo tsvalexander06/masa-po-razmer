@@ -216,8 +216,8 @@
         <label class="toggle"><input type="checkbox" class="f-cbW" data-w="right"> Дясна</label>
         <label class="toggle"><input type="checkbox" class="f-cbW" data-w="front"> Предна</label>
       </div>
-      <label>Рафт по средата <span class="hint">(долният плот е винаги)</span></label>
-      <select class="f-cbSh"><option value="0">без рафт</option><option value="1" selected>1 рафт</option><option value="2">2 рафта</option></select>
+      <label>Рафтове <span class="hint">(долният е винаги)</span></label>
+      <select class="f-cbSh"><option value="0">1 рафт — само долният</option><option value="1" selected>2 рафта — долен и среден</option><option value="2">3 рафта — долен и 2 средни</option></select>
       <p class="info f-cbInfo"></p>
       <label>Брой</label>
       <input type="number" class="f-cbQty" value="1" min="1" max="50" step="1">
@@ -242,7 +242,7 @@
     { id:"gn",      name:"Тясна маса със стелаж GN",   desc:"Тавите GN 1/1 влизат между двата крака",        v:{ L:420, D:650, baseOn:false, gn:true } },
     { id:"cstand2", name:"Стойка за конвектомат — 2 отделения", desc:"Плот отгоре, тави GN 1/1 отляво и отдясно", cstand:{ sections:2 }, v:{} },
     { id:"cstand1", name:"Стойка за конвектомат — 1 отделение", desc:"Плот отгоре, тави GN 1/1 от едната страна", cstand:{ sections:1 }, v:{} },
-    { id:"cab",     name:"Шкаф",                       desc:"Масичка с рафт и капак отзад — капаците по избор", cab:true, v:{} },
+    { id:"cab",     name:"Шкаф",                       desc:"Масичка с 2 рафта и капак отзад — капаците по избор", cab:true, v:{} },
     { id:"shelv",   name:"Стелаж",                     desc:"Рафтове от инокс, 6 крака — за склад и хладилна камера", shelv:true, v:{} },
     { id:"rack",    name:"Стойка за тави за миялна",   desc:"Тавите на миялната машина стоят на ръб между праговете", rack:true, v:{} },
     { id:"six",     name:"Маса с 6 крака",             desc:"Дълга маса, долен плот в едната част",          v:{ L:2000, D:700, splashOn:true, legs6:true }, hide:["legs6", "gn"] },
@@ -785,17 +785,16 @@
       t.card.querySelector('.rm').style.display = tables.length>1 ? "inline-flex" : "none";
       { const rk = t.kind === "rack", cs = t.kind === "cstand", sv = t.kind === "shelv", cb = t.kind === "cab"; t.card.querySelector('.f-tableFields').hidden = rk || cs || sv || cb; t.card.querySelector('.f-rackBox').hidden = !rk;
         t.card.querySelector('.f-cstandBox').hidden = !cs; t.card.querySelector('.f-shelvBox').hidden = !sv; t.card.querySelector('.f-cabBox').hidden = !cb; }
-      if(t.kind === "cab"){   // шкаф: 4 крака 30×30, плот, капаци по избор, долен плот и рафт
+      if(t.kind === "cab"){   // шкаф: 4 крака 30×30, плот, капаци по избор, долен и среден рафт
         const q = s => t.card.querySelector(s), num = (s, a, b, d) => Math.max(a, Math.min(b, Math.round(+q(s).value || d)));
         const v = { kind:"cab", L:num('.f-cbL', 400, 2000, 930), D:num('.f-cbD', 350, 900, 700), H:num('.f-cbH', 500, 1100, 880), shelves:Math.max(0, Math.min(2, +q('.f-cbSh').value || 0)), qty:num('.f-cbQty', 1, 50, 1) };
         t.card.querySelectorAll('.f-cbW').forEach(c => v["w_" + c.dataset.w] = c.checked ? "yes" : "no");
         const pv = Object.assign({}, CAB_STD, v), g = cabGeo(pv); t.vals = v;
         svgInto(q('.draw'), cabSvg(pv, { uid:"cbc" + i }));
-        q('.f-cbInfo').textContent = "Шкаф — " + cabOpenTxt(g) + " · плот от инокс 1.5 мм · долен плот на " + rf(g.baseH) + " мм" +
-          (g.ns ? " · " + g.ns + (g.ns > 1 ? " рафта" : " рафт") + " на " + g.tops.map(y => rf(y)).join(", ") + " мм" : "") + " · 4 крака 30×30 с регулируеми крачета.";
+        q('.f-cbInfo').textContent = "Шкаф — " + cabOpenTxt(g) + " · плот от инокс 1.5 мм · " + cabShelvesTxt(g) + " · 4 крака 30×30 с регулируеми крачета.";
         t.problems = g.ok ? [] : ["Шкафът не може да се направи с тези размери."];
         { const box = q('.f-errors'); box.hidden = !t.problems.length; box.innerHTML = t.problems.length ? '<b>Шкафът не може да се направи така:</b><ul>' + t.problems.map(x => '<li>' + esc(x) + '</li>').join("") + '</ul>' : ""; }
-        t.specText = "🗄 ШКАФ\n──────────────\nРазмер:     " + v.L + " × " + v.D + " × " + v.H + " мм\nКапаци:     " + (g.closed.length ? g.closed.map(f => CAB_FACE_TXT[f]).join(", ") : "няма") + "\nРафтове:    " + g.ns + " (+ долен плот)\nБрой:       " + v.qty + "\n";
+        t.specText = "🗄 ШКАФ\n──────────────\nРазмер:     " + v.L + " × " + v.D + " × " + v.H + " мм\nКапаци:     " + (g.closed.length ? g.closed.map(f => CAB_FACE_TXT[f]).join(", ") : "няма") + "\nРафтове:    " + cabShelvesTxt(g) + "\nБрой:       " + v.qty + "\n";
         return;
       }
       if(t.kind === "shelv"){   // стелаж: 6 крака, рафтове от 2 половинки; най-долният на 450, най-горният на височината, другите по равно
@@ -1639,7 +1638,7 @@
   function shelvClient(r){ const q = shelvParts(r); return { mat:q.mat, lab:q.lab, client:q.client }; }
   /* ===== ШКАФ (отворен) — ДРЪЖ ИДЕНТИЧНО в app.js и admin/admin.js =====
      Като нормална маса: 4 крака от профил 30×30 (с регулируеми крачета), заварени в ъглите на плота (тава с кант 30 + 12).
-     Долният плот и рафтът(овете) — тави с кант надолу + сгъвка, врязани в краката и заварени (като долния плот на маса).
+     Долният плот и рафтът(овете) — тави с кант надолу + сгъвка, врязани в краката и заварени (като долния рафт на маса).
      Плотът е цял и стъпва отгоре на краката. Капаците (по избор: w_back / w_left / w_right / w_front) — между краката, със сгънки 10 мм навътре отстрани и отдолу. Без рамки и винкели. */
   const CAB_FACES = ["back", "right", "front", "left"];   // по реда около шкафа
   const CAB_OPEN = { front:["front"], front2:["front", "back"], side:["right"], sides:["left", "right"] };   // по-стари записи (p.open)
@@ -1658,13 +1657,13 @@
     let tops = [];
     if(+p.shelfH > 0 && ns === 1) tops = [+p.shelfH];
     if(!tops.length) tops = Array.from({ length:ns }, (_, i) => Math.round((base + (inTop - base) * (i + 1) / (ns + 1)) / 10) * 10);   // по равно (1 рафт — по средата)
-    // капаци: всеки — между краката, отвън наравно с тях; сгънка wf навътре отстрани (заварява се отвътре на краката) и отдолу (заварява се за долния плот)
-    const wf = 10, wc = 2, wallY0 = base, wallH = topY - base;                           // от горната страна на долния плот до плота (отвътре на сгъвката му)
+    // капаци: всеки — между краката, отвън наравно с тях; сгънка wf навътре отстрани (заварява се отвътре на краката) и отдолу (заварява се за долния рафт)
+    const wf = 10, wc = 2, wallY0 = base, wallH = topY - base;                           // от горната страна на долния рафт до плота (отвътре на сгъвката му)
     const faceW = f => (f === "back" || f === "front") ? fX : fZ;
     const walls = closed.map(f => { const inner = faceW(f) - 2 * pr; return { faces:[f], face:f, inner, w:inner + 2 * wf, h:wallH + wf, bends:3 }; });
     const fT = e + Math.max(0, r - PRICE.stretch) - PRICE.topCut / 2, fS = sE + Math.max(0, sR - PRICE.stretch) - PRICE.shelfCut / 2;
     const top = { w:L + 2 * fT, h:D + 2 * fT };                                           // плот — тава, кант e + сгъвка r; изрези в ъглите само за огъването
-    const shL = fX, shD = fZ, shelf = { w:shL + 2 * fS, h:shD + 2 * fS };                 // долен плот и рафт — по външното на краката, изрези в ъглите
+    const shL = fX, shD = fZ, shelf = { w:shL + 2 * fS, h:shD + 2 * fS };                 // долен рафт и рафт — по външното на краката, изрези в ъглите
     const cl = f => closed.indexOf(f) >= 0 ? wc : 0;                                     // рафтът по средата — с wc по-малък откъм капаците (кантът му е отвътре на капака)
     const midL = shL - cl("left") - cl("right"), midD = shD - cl("back") - cl("front"), mid = { w:midL + 2 * fS, h:midD + 2 * fS }, midSame = midL === shL && midD === shD;
     const ok = tops.every(y => y - sE > base + 60 && y < inTop - 60) && fX > 2 * pr + 100 && fZ > 2 * pr + 100 && wallH > 0 && legLen > 0 && base - sE > 30 &&
@@ -1674,6 +1673,9 @@
   }
   const CAB_FACE_TXT = { back:"задна", right:"дясна", front:"предна", left:"лява" };
   const CAB_SIDE_TXT = { back:"отзад", right:"отдясно", front:"отпред", left:"отляво" };
+  // рафтовете — долният (винаги) и средните: „2 рафта — долен на 150 мм и среден на 510 мм от пода“
+  const cabShelvesTxt = g => { const n = 1 + g.ns;
+    return n + (n === 1 ? " рафт" : " рафта") + " — долен на " + rf(g.baseH) + " мм" + (g.ns ? " и " + (g.ns > 1 ? "средни на " : "среден на ") + g.tops.map(y => rf(y)).join(", ") + " мм" : "") + " от пода"; };
   const cabOpenTxt = g => !g.open.length ? "затворен от 4-те страни" : !g.closed.length ? "без капаци (като маса)" : g.closed.length === 1 ? "с капак " + CAB_SIDE_TXT[g.closed[0]] : "с капаци " + g.closed.map(f => CAB_SIDE_TXT[f]).join(", ");
   function cabSvg(p, opt){
     opt = opt || {}; const g = cabGeo(p), boxes = [], t = g.th, pr = g.pr;
@@ -1683,11 +1685,11 @@
     // плот — тава: плоча + 4 канта надолу
     const yE = g.H - g.e; B(0, g.topY, 0, g.L, t, g.D, "top");
     B(0, yE, 0, t, g.e - t, g.D, "top"); B(g.L - t, yE, 0, t, g.e - t, g.D, "top"); B(t, yE, 0, g.L - 2 * t, g.e - t, t, "top"); B(t, yE, g.D - t, g.L - 2 * t, g.e - t, t, "top");
-    // долен плот и рафтове — плоча (по външното на краката, с изрези за тях) + кант надолу между краката; рафтът по средата — отвътре на капаците
+    // долен рафт и рафтове — плоча (по външното на краката, с изрези за тях) + кант надолу между краката; рафтът по средата — отвътре на капаците
     [g.baseH].concat(g.tops).forEach((y, i) => { const c = f => i && g.closed.indexOf(f) >= 0 ? g.wc : 0, yE2 = y - g.sE;
       const sx0 = g.x0 + c("left"), sx1 = g.x1 - c("right"), sz0 = g.z0 + c("back"), sz1 = g.z1 - c("front"), xi0 = g.x0 + pr, xi1 = g.x1 - pr, zi0 = g.z0 + pr, zi1 = g.z1 - pr;
       B(xi0, yE2, sz0, xi1 - xi0, g.sE, sz1 - sz0, "sh", [1, 3]); B(sx0, yE2, zi0, xi0 - sx0, g.sE, zi1 - zi0, "sh", [1]); B(xi1, yE2, zi0, sx1 - xi1, g.sE, zi1 - zi0, "sh", [3]); });   // без шевове по плочата
-    // капаци — между краката, отвън наравно с тях (сгънките — отвътре на краката и върху долния плот)
+    // капаци — между краката, отвън наравно с тях (сгънките — отвътре на краката и върху долния рафт)
     const wy = g.wallY0, wh = g.wallH, xi = g.x0 + pr, zi = g.z0 + pr, wX = g.fX - 2 * pr, wZ = g.fZ - 2 * pr;
     g.closed.forEach(f => {
       if(f === "back") B(xi, wy, g.z0, wX, wh, t, "wall");
@@ -1741,18 +1743,18 @@
     const sheet = (label, w, h, qty) => { const sh = blankCost(w, h);
       lines.push(["Лист 1.5 мм — " + label, (qty > 1 ? qty + " × " : "") + rf(w) + " × " + rf(h) + (sh.t ? " от лист " + sh.t.W + "×" + sh.t.H + (sh.f > PRICE.fullSheetAt ? " (цял)" : " (" + Math.round(sh.f * 100) + "%)") : ""), qty * sh.c]); };
     sheet("плот", g.top.w, g.top.h, 1);
-    sheet(g.ns && g.midSame ? "долен плот и рафт" + (g.ns > 1 ? "ове" : "") : "долен плот", g.shelf.w, g.shelf.h, g.midSame ? nsh : 1);
-    if(g.ns && !g.midSame) sheet(g.ns > 1 ? "рафтове" : "рафт", g.mid.w, g.mid.h, g.ns);
+    sheet(g.ns && g.midSame ? "долен и средни рафтове" : "долен рафт", g.shelf.w, g.shelf.h, g.midSame ? nsh : 1);
+    if(g.ns && !g.midSame) sheet(g.ns > 1 ? "средни рафтове" : "среден рафт", g.mid.w, g.mid.h, g.ns);
     g.walls.forEach(w => sheet("капак (" + CAB_FACE_TXT[w.face] + ")", w.w, w.h, 1));
     const m = 4 * g.legLen / 1000;
     lines.push(["Профил " + g.pr + "×" + g.pr, "4 крака × " + rf(g.legLen) + " = " + rf(m) + " м × " + tubeMOf(g.pr).toFixed(2) + " €/м", m * tubeMOf(g.pr)]);
     lines.push(["Регулируеми крачета", "4 × " + PRICE.capEach.toFixed(2) + " €", 4 * PRICE.capEach]);
-    const joints = 4 * (1 + nsh);   // всеки крак — към плота и към всеки долен плот / рафт
-    const wallPts = g.walls.reduce((a, w) => a + 2 * Math.ceil(g.wallH / 200) + Math.ceil(w.inner / 200), 0);   // капаците: шев 2 см през 20 см — страничните сгънки към краката, долната към долния плот
+    const joints = 4 * (1 + nsh);   // всеки крак — към плота и към всеки долен рафт / рафт
+    const wallPts = g.walls.reduce((a, w) => a + 2 * Math.ceil(g.wallH / 200) + Math.ceil(w.inner / 200), 0);   // капаците: шев 2 см през 20 см — страничните сгънки към краката, долната към долния рафт
     const wb = g.walls.reduce((a, w) => a + w.bends, 0), bends = 8 + 8 * nsh + wb;
     labour.push(["Заварки — крака", joints + " шева × " + rf(wcm) + " см × " + PRICE.weldPerCm.toFixed(2) + " €", joints * wcm * PRICE.weldPerCm]);
-    if(wallPts) labour.push(["Заварки — капаци (към краката и долния плот)", wallPts + " × 2 см × " + PRICE.weldPerCm.toFixed(2) + " €", wallPts * 2 * PRICE.weldPerCm]);
-    labour.push(["Огъвания", bends + " × " + PRICE.bend.toFixed(2) + " € (плот 8, долен плот" + (g.ns ? " и рафт" : "") + " по 8" + (wb ? ", капаци " + wb : "") + ")", bends * PRICE.bend]);
+    if(wallPts) labour.push(["Заварки — капаци (към краката и долния рафт)", wallPts + " × 2 см × " + PRICE.weldPerCm.toFixed(2) + " €", wallPts * 2 * PRICE.weldPerCm]);
+    labour.push(["Огъвания", bends + " × " + PRICE.bend.toFixed(2) + " € (плот 8, рафтове по 8" + (wb ? ", капаци " + wb : "") + ")", bends * PRICE.bend]);
     const mat = lines.reduce((a, l) => a + l[2], 0), lab = labour.reduce((a, l) => a + l[2], 0);
     return { g, lines, labour, mat, lab, client:mat * (1 + PRICE.markupPct / 100) + lab, cost:mat + lab };
   }

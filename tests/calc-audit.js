@@ -43,6 +43,10 @@ function audit(arg){
     if(!rows.some(r => { const d = dims(r.size); return d && ((near(d[0], bw, 0.11) && near(d[1], bd, 0.11)) || (near(d[0], bd, 0.11) && near(d[1], bw, 0.11))); }))
       P.push(title + ': заготовката ' + fmt(bw) + ' × ' + fmt(bd) + ' я няма в таблицата за рязане');
   });
+  // 1б) шкаф: броят рафтове в описанието = рафтовете в таблицата за рязане (долен + средни)
+  root.querySelectorAll('.rdycard').forEach(c => { const m = (c.querySelector('.printsum') || c).textContent.match(/(\d+) рафт(?:а)? — долен/); if(!m) return;
+    const n = rowsOf(root).filter(r => /рафт/i.test(r.part) && /^Лист/.test(r.mat)).reduce((x, r) => x + r.qty, 0);
+    if(+m[1] !== n) P.push('описанието казва ' + m[1] + ' рафта, в таблицата за рязане са ' + n); });
   // 2) цена (готови чертежи): редове → материали → надценка → крайна
   root.querySelectorAll('.rdyprice').forEach(pc => {
     const trs = [...pc.querySelectorAll('tbody tr')], val = tr => num(tr.querySelectorAll('td')[2].textContent);
