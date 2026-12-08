@@ -1764,9 +1764,14 @@
     const leg = [[RED, "огъване 90° надолу (челна дъска)"]].concat(sc.R > 0 ? [[ORG, "обратно огъване 90° навътре"]] : []).concat(sc.backUp ? [[GRN, "борд — огъване нагоре"]] : []).concat(sc.backUp && sc.hem ? [[PUR, "подгъвка на борда (" + (sc.hemFront ? "напред" : "назад") + ")"]] : []);
     leg.forEach((l, i) => { const lx = 20 + i * 250; g += ln(lx, LY, lx + 34, LY, l[0]) + t(lx + 42, LY + 4, l[1], 'font-size="12" fill="#334155"'); });
     const VW = Math.max(PX + 260, 20 + leg.length * 250), VH = LY + 16;
-    return '<figure class="scheme"><svg viewBox="0 0 ' + VW + ' ' + VH + '" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system,Segoe UI,Roboto,Arial,sans-serif">' + g + '</svg>' +
-      '<figcaption>' + esc(sc.title) + (sc.qty > 1 ? ' — ' + sc.qty + ' бр. еднакви' : '') + ' · заготовка ' + fmt(sc.blankW) + ' × ' + fmt(sc.blankD) + ' мм' +
-      (sc.cut ? ' (размерите по веригата са външни, след огъване; заготовката е намалена с ' + fmt(sc.cut) + ' мм заради огъванията)' : '') +
+    // колко е по-малка заготовката от сбора по веригата — смята се от самите числата на схемата, за да излиза винаги
+    const sumW = hv.reduce((a, v) => a + v, 0), sumD = vv.reduce((a, v) => a + v, 0), dW = Math.round((sumW - sc.blankW) * 10) / 10, dD = Math.round((sumD - sc.blankD) * 10) / 10;
+    const st = sc.R > 0 ? +PRICE.stretch || 0 : 0, why = [sc.cut ? fmt(sc.cut) + ' мм намаление на заготовката' : '', st ? 'перото ' + fmt(st) + ' мм по-късо от всяка страна (удължава се при огъване)' : ''].filter(Boolean).join(' + ');
+    const dTxt = dW || dD ? ' (размерите по веригата са външни, след огъване: ' + fmt(sumW) + ' × ' + fmt(sumD) + ' мм; заготовката е по-малка с ' + (dW === dD ? fmt(dW) + ' мм' : fmt(dW) + ' мм по дължина и ' + fmt(dD) + ' мм по дълбочина') +
+      (why ? ' — ' + why : '') + ')' : '';
+    return '<figure class="scheme fold" data-chain-w="' + hv.join(",") + '" data-chain-d="' + vv.join(",") + '" data-blank="' + sc.blankW + ',' + sc.blankD + '" data-ded="' + dW + ',' + dD + '">' +
+      '<svg viewBox="0 0 ' + VW + ' ' + VH + '" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system,Segoe UI,Roboto,Arial,sans-serif">' + g + '</svg>' +
+      '<figcaption>' + esc(sc.title) + (sc.qty > 1 ? ' — ' + sc.qty + ' бр. еднакви' : '') + ' · заготовка ' + fmt(sc.blankW) + ' × ' + fmt(sc.blankD) + ' мм' + dTxt +
       ' · огъванията са в пропорция, плотът не е в мащаб</figcaption></figure>';
   }
 
@@ -1936,14 +1941,15 @@
     const per = o.tables.map((t, i) => computeTable(t, i));
     const parts = (o.parts || []).map((p, i) => Object.assign({ p }, computePart(p, i)));
     (o.assemblies || []).forEach((a, ai) => asmCutParts(a, ai).forEach((p, j) => parts.push(Object.assign({ p, asm:a, ai, first:j === 0 }, computePart(p, 0)))));
-    const sheetPieces = [], tubePieces = [];
+    const sheetPieces = [], tubePieces = [], extraBars = {};   // extraBars: други профили и винкели (не тръбата на краката) — по материал
     let feet = 0;
     per.forEach((r, i) => {
       const q = o.tables[i].qty, tth = o.tables[i].thickness || 1.5;
-      feet += 4 * q;
+      feet += q * r.rows.filter(x => x.mat === "Окомплектовка").reduce((a, x) => a + x.qty, 0);   // по колкото крака има (4, 6, + стойките за GN)
       for(let k = 0; k < q; k++){
         r.sheets.forEach(p => sheetPieces.push(Object.assign({ th:tth }, p, { label: q > 1 ? p.label.replace(/^М(\d+)/, "М$1." + (k + 1)) : p.label })));
         r.tubes.forEach(p => tubePieces.push(Object.assign({}, p)));
+        r.rows.filter(x => /^Винкел/.test(x.mat)).forEach(x => { for(let j = 0; j < x.qty; j++) (extraBars[x.mat] = extraBars[x.mat] || []).push({ label:"М" + (i + 1) + " " + x.part, len:parseFloat(x.size) }); });   // GN винкели
       }
     });
     (o.cabs || []).forEach((r, i) => {   // шкафове: плот, долен плот, рафтове и капаци — в общия разкрой; краката — в прътите
@@ -1961,7 +1967,6 @@
     const s = 30, types = sheetTypes();
     // стелажи, стойки за конвектомат и стойки за тави — от редовете им за рязане: листът — в общия разкрой, профил 30×30 — в прътите на краката,
     // другите профили и винкели — в свои пръти, окомплектовката — към крачетата
-    const extraBars = {};
     [].concat((o.shelvs || []).map((r, i) => ({ r, tag:"С" + (i + 1), rows:shelvRows(r) })), (o.cstands || []).map((r, i) => ({ r, tag:"К" + (i + 1), rows:cstandRows(r) })),
       (o.racks || []).map((r, i) => ({ r, tag:"Т" + (i + 1), rows:rackRows(r) }))).forEach(({ r, tag, rows }) => {
       const q = Math.max(1, +r.qty || 1);

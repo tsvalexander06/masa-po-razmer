@@ -1,0 +1,31 @@
+name: Проверка на сметките
+
+# При всяка промяна в сайта: пуска tests/calc-audit.js — схемите на огъване, разкроя, листовете,
+# тръбите, крачетата и цените (готови чертежи, маси с всички опции, клиентски поръчки за всеки шаблон).
+# Не спира публикуването; при грешка проверката става червена и пише кое не излиза.
+
+on:
+  push:
+    branches: [main]
+    paths: ["site/**", "tests/**", ".github/workflows/calc-audit.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Playwright (Chromium)
+        run: |
+          npm init -y >/dev/null
+          npm install --no-save playwright@1.49.1
+          npx playwright install --with-deps chromium
+      - name: Проверка на сметките
+        run: node tests/calc-audit.js site
