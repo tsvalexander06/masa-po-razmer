@@ -37,8 +37,8 @@ function audit(arg){
     if(dw || dd){ const m = cap.match(/по-малка с ([\d.]+) мм(?: по дължина и ([\d.]+) мм по дълбочина)?/);
       if(!m) P.push(title + ': надписът не казва с колко е по-малка'); else if(!near(+m[1], dw) || !near(m[2] ? +m[2] : +m[1], dd)) P.push(title + ': надписът казва ' + m[0] + ', а е ' + dw + '/' + dd);
       const t = cap.match(/външни, след огъване: ([\d.]+) × ([\d.]+)/); if(!t || !near(+t[1], sw) || !near(+t[2], sd)) P.push(title + ': външният габарит в надписа ≠ сбора по веригата ' + sw + ' × ' + sd); }
-    const plateL = cw[(cw.length - 1) / 2], n = f.querySelector('svg').textContent.match(/изрез в ъглите ([\d.]+) × ([\d.]+) мм \(кант \+ крак (\d+)×/);
-    if(n && !near(+n[1], (bw - plateL) / 2 + +n[3], 0.11)) P.push(title + ': изрез ' + n[1] + ' ≠ (заготовка − плот)/2 + крак = ' + ((bw - plateL) / 2 + +n[3]));
+    const plateL = cw[(cw.length - 1) / 2], n = f.querySelector('svg').textContent.match(/изрез в ъглите ([\d.]+) × ([\d.]+) мм \(кант \+ крак (\d+)×\d+(?: \+ ([\d.]+) мм)?/);
+    if(n && !near(+n[1], (bw - plateL) / 2 + +n[3] + +(n[4] || 0), 0.11)) P.push(title + ': изрез ' + n[1] + ' ≠ (заготовка − плот)/2 + крак = ' + ((bw - plateL) / 2 + +n[3] + +(n[4] || 0)));
     const card = f.closest('.card'), rows = rowsOf(card).concat(isOrder ? [] : rowsOf(root));
     if(!rows.some(r => { const d = dims(r.size); return d && ((near(d[0], bw, 0.11) && near(d[1], bd, 0.11)) || (near(d[0], bd, 0.11) && near(d[1], bw, 0.11))); }))
       P.push(title + ': заготовката ' + fmt(bw) + ' × ' + fmt(bd) + ' я няма в таблицата за рязане');
@@ -104,6 +104,9 @@ function audit(arg){
         if(await el.evaluate(e => e.tagName) === 'SELECT') await el.selectOption(String(val)); else { await el.fill(String(val)); await el.dispatchEvent('input'); await el.dispatchEvent('change'); } }
       await a.waitForTimeout(200);
       const warn = await a.locator('#rdyHost .warnbox').allTextContents();
+      // размери, потвърдени от цеха: шкаф 930 × 700 × 880 (2 рафта) → рафтове 903 × 675, заготовка 955 × 727, 2 бр.
+      if(k === 'cab' && !Object.keys(v).length && !(await a.locator('#rdyHost table.cut:not(.bends) tbody tr').evaluateAll(trs => trs.some(tr => { const td = [...tr.querySelectorAll('td')].map(x => x.textContent);
+          return td.some(x => /^\s*955 × 727\s*$/.test(x)) && td.some(x => /^\s*2\s*$/.test(x)) && /Готов 903 × 675 мм/.test(tr.textContent); })))) warn.push('не стават: шкаф 930 × 700 × 880 — цехът реже рафтовете 955 × 727 (готови 903 × 675), 2 бр.');
       report('готов ' + k + ' ' + JSON.stringify(v), (await a.evaluate(audit, '#rdyHost')).concat(Object.keys(v).length ? [] : warn.filter(w => /не стават/.test(w)).map(w => 'стандартните размери: ' + w)));
     } }
     await ctx.close();
