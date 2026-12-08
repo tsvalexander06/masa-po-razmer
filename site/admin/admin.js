@@ -4740,8 +4740,10 @@
   // разположение на заготовките на едно изделие върху новите листове (готови чертежи)
   function readySheetsHtml(pieces){
     const n = packMulti(pieces, sheetTypes(), S.kerf);
-    return '<h3>Разположение на листовете — ' + n.sheets.length + (n.sheets.length === 1 ? ' лист' : ' листа') + '</h3><div class="muted">' + pieces.length + ' заготовки, ' + S.kerf + ' мм за рязане между тях; ↻ = завъртяна.</div>' +
-      '<div class="sheets" style="margin-top:8px">' + n.sheets.map((sh, i) => sheetSvg(sh, "Лист " + (i + 1))).join("") + '</div>' +
+    // заглавието — заедно с първия лист (при печат не остава само в края на страницата)
+    const sv = n.sheets.map((sh, i) => sheetSvg(sh, "Лист " + (i + 1)));
+    return '<div class="keeptog"><h3>Разположение на листовете — ' + n.sheets.length + (n.sheets.length === 1 ? ' лист' : ' листа') + '</h3><div class="muted">' + pieces.length + ' заготовки, ' + S.kerf + ' мм за рязане между тях; ↻ = завъртяна.</div>' +
+      '<div class="sheets" style="margin-top:8px">' + (sv[0] || '') + '</div></div>' + (sv.length > 1 ? '<div class="sheets" style="margin-top:12px">' + sv.slice(1).join("") + '</div>' : '') +
       (n.over.length ? '<div class="warnbox">⚠ Не се събират на лист: ' + n.over.map(p => esc(p.label) + ' ' + fmt(p.w) + '×' + fmt(p.h)).join(", ") + '</div>' : '');
   }
   // заготовките от лист на един шкаф (за общия разкрой на поръчката)
