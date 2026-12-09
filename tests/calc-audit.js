@@ -126,7 +126,18 @@ function audit(arg){
         else if(/SELECT/.test(tag)) await el.selectOption(String(v)); else { if(await el.isDisabled()) continue; await el.fill(String(v)); await el.dispatchEvent('change'); }
         await a.waitForTimeout(80); }
       await a.waitForTimeout(300);
-      report('маса ' + JSON.stringify(c), await a.evaluate(audit, { sel:'#printView', order:true }).then(p => p).catch(e => ['грешка: ' + e.message]));
+      const extra = await a.evaluate(c0 => { const P = [], pv = document.querySelector('#printView'), head = pv.querySelector('.printsum').textContent;
+        // тегло: в началото на поръчката, в картата на масата и в материалите — едно и също число
+        const m = head.match(/Тегло \(за товарителницата\): ≈ (\d+) кг/); if(!m) P.push('няма тегло в началото на поръчката');
+        const per = [...pv.querySelectorAll('.tdraw .printsum')].map(x => (x.textContent.match(/тегло: ≈ (\d+) кг/) || [])[1]);
+        if(per.some(x => !x)) P.push('карта на маса без тегло');
+        const q = +(c0.qty || 1); if(m && per[0] && +per[0] * q !== +m[1]) P.push('теглото в картата ' + per[0] + ' × ' + q + ' ≠ ' + m[1]);
+        // стандарт: отпред челна дъска 30 + сгъвка 20 + подгъвка 10 (без рамка)
+        const top = [...pv.querySelectorAll('figure.scheme.fold')].find(f => /^(Работен плот|Удължение)/.test(f.querySelector('figcaption').textContent));
+        const frame = /рамка от профил/.test(pv.textContent);
+        if(top && !frame && !/,20,10$/.test(top.dataset.chainD)) P.push('предният борд не е 30 + 20 + 10: ' + top.dataset.chainD);
+        return P; }, c).catch(e => ['грешка: ' + e.message]);
+      report('маса ' + JSON.stringify(c), (await a.evaluate(audit, { sel:'#printView', order:true }).then(p => p).catch(e => ['грешка: ' + e.message])).concat(extra));
       await ctx.close(); }
   }
 
