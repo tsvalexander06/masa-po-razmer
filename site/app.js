@@ -821,12 +821,12 @@
         q('.f-csSideBox').style.display = v.sections === 1 ? "" : "none";
         svgInto(q('.draw'), cstandSvg(v, { uid:"csc" + i }));
         q('.f-csInfo').textContent = g.lv + (g.lv === 1 ? " ниво" : " нива") + " — " + g.lv + " тави GN 1/1 в отделение" + (g.nSec === 2 ? " (общо " + 2 * g.lv + ")" : "") +
-          " · отделение " + rf(g.secReal) + " мм светло · долна спънка на " + rf(g.railH) + " мм · плот — тава от инокс 1.5 мм, рамка и крака от профил 30×30, регулируеми крачета.";
-        const need = v.sections === 2 ? Math.ceil((4 * g.fg + 4 * g.pr + 2 * g.sec) / 10) * 10 : Math.ceil((2 * g.fg + 3 * g.pr + g.sec) / 10) * 10;
+          " · отделение " + rf(g.secReal) + " мм светло · долна спънка на " + rf(g.railH) + " мм · плот — тава от инокс 1.5 мм, крака от профил 30×30 (заварени за плота), регулируеми крачета.";
+        const need = Math.ceil((2 * g.fx0 + 3 * g.pr + 2 * g.sec) / 10) * 10;   // краката — навътре така, че средната стойка да е обща (и при 1 отделение)
         t.problems = g.ok ? [] : [v.L < need ? "За " + (v.sections === 2 ? "2 отделения" : "1 отделение") + " за тави GN 1/1 дължината трябва да е поне " + need + " мм." : "Височината е малка — не се събира нито едно ниво с тави (поне ~400 мм)."];
         { const box = q('.f-errors'); box.hidden = !t.problems.length; box.innerHTML = t.problems.length ? '<b>Стойката не може да се направи така:</b><ul>' + t.problems.map(x => '<li>' + esc(x) + '</li>').join("") + '</ul>' : ""; }
         t.specText = "🔧 СТОЙКА ЗА КОНВЕКТОМАТ\n──────────────\nРазмер:     " + v.L + " × " + v.D + " × " + v.H + " мм\nОтделения:  " + (v.sections === 2 ? "2 (отляво и отдясно)" : "1 (" + (v.side === "right" ? "отдясно" : "отляво") + ")") +
-          "\nНива:       " + g.lv + " (тави GN 1/1 в отделение)\nПлот:       тава от инокс 1.5 мм\nРамка:      профил 30 × 30\nБрой:       " + v.qty + "\n";
+          "\nНива:       " + g.lv + " (тави GN 1/1 в отделение)\nПлот:       тава от инокс 1.5 мм\nКрака:      профил 30 × 30, заварени за плота\nБрой:       " + v.qty + "\n";
         return;
       }
       if(t.kind === "rack"){   // стойка за тави: стандартна, клиентът избира само броя
@@ -1416,7 +1416,8 @@
     return { g, m20, m10, cm, mat, weld, base:mat, labour:weld };
   }
   /* ===== СТОЙКА ЗА КОНВЕКТОМАТ — ДРЪЖ ИДЕНТИЧНО в app.js и admin/admin.js =====
-     Рамка от профил, отгоре плот (тава) или отворена рамка с пера; 1 или 2 отделения за GN 1/1; нивата и долната спънка — колкото се събират.
+     Отгоре плот (тава като на масите: кант 30 + сгъвка 12, отпред 30 + 20 + подгъвка 10) — без рамка, краката се заваряват за плота;
+     или отворена рамка от профил с пера. 1 или 2 отделения за GN 1/1; нивата и долната спънка — колкото се събират.
      Цена = материалите × (1 + надценка%) + трудът (заварки, огъвания) без надценка. */
   const CSTAND_STD = { top:"tray", sections:2, side:"left", L:840, D:700, H:700 };
   // най-евтиният нов лист за една заготовка: над 2/3 от листа — цял лист, иначе само използваната ламарина
@@ -1432,8 +1433,11 @@
     const open = p.top === "frame";                                        // отворена рамка с пера (без плот)
     const L = n("L", 840), D = n("D", 700), H = n("H", 560), pr = n("prof", open ? 40 : 30), sec = n("sec", 345),
           pitch = n("pitch", 110), first = n("first", 30), trayD = n("tray", 65), an = n("angle", 20),
-          e = open ? 0 : n("edge", 30), fg = open ? 0 : n("gap", 2), th = open ? 0 : 1.5, peroH = n("peroH", 20), peroW = n("peroW", 60);
-    const top = H - th, under = top - pr;                                   // горе на рамката / долу на горната рамка
+          e = open ? 0 : n("edge", 30), th = open ? 0 : 1.5, peroH = n("peroH", 20), peroW = n("peroW", 60);
+    // плот (тава като на масите): отстрани и отзад кант e + сгъвка r навътре; отпред e + rF навътре + подгъвка hF нагоре; без рамка — краката се заваряват за плота
+    const r = open ? 0 : n("ret", PRICE.topReturn), rF = open ? 0 : Math.max(r, PRICE.topFrontRet || 0), hF = open || !rF ? 0 : (PRICE.topFrontHem || 0);
+    const fg = open ? 0 : PRICE.shelfGap + Math.max(0, r - PRICE.topReturn), fgF = open ? 0 : PRICE.shelfGap + Math.max(0, rF - PRICE.topReturn);   // краката — зад сгъвките (отпред — зад предната)
+    const top = H - th, under = open ? top - pr : top - e;                  // долу на горната рамка / долу на канта на плота
     const minRail = 60;
     const railFor = low => Math.floor((low - trayD - pr - 3) / 10) * 10;   // спънката — под дъното на най-долната тава
     const lvAt = k => under - first - k * pitch;
@@ -1441,8 +1445,8 @@
     const lv = Math.max(1, Math.round(+p.levels || 0) || auto || 1);
     const lvY = Array.from({ length:lv }, (_, i) => lvAt(i));
     const railH = +p.railH > 0 ? +p.railH : Math.max(0, railFor(lvY[lv - 1]));
-    // горната рамка — по целия периметър (с плот — в тавата, на fg от ръба; без плот — по габарита), ъглите на 45°
-    const fx0 = fg, fx1 = L - fg, fz0 = fg, fz1 = D - fg, frameX = fx1 - fx0, frameZ = fz1 - fz0;
+    // зоната на краката: с плот — вътре в сгъвките (на fg от ръба, отпред на fgF); отворена рамка — по габарита (горна рамка по периметъра, ъглите на 45°)
+    const fx0 = fg, fx1 = L - fg, fz0 = fg, fz1 = D - fgF, frameX = fx1 - fx0, frameZ = fz1 - fz0, frameM = open ? 2 * frameX + 2 * frameZ : 0;
     // краката — навътре по дължината, така че между тях да има 2 секции и една обща средна стойка (винкелите на двете секции са на нея)
     const inset = (frameX - 3 * pr - 2 * sec) / 2;
     const xL0 = fx0 + Math.max(0, inset), xL1 = xL0 + pr, xR1 = fx1 - Math.max(0, inset), xR0 = xR1 - pr;
@@ -1454,11 +1458,12 @@
     // долна спънка: при 2 отделения — между краката; при 1 — само под отделението (до средната стойка), в празната част няма
     const botX = nSec === 2 ? [xL1, xR0] : sideR ? [pA0, xR0] : [xL1, pA1];
     const botZx = nSec === 2 ? [xL0, xR0] : sideR ? [pA0, xR0] : [xL0, pA0];      // спънки по дълбочината: при краката / под стойките
-    const legLen = under, postLen = under - (railH + pr);
+    const legLen = open ? under : top, postLen = (open ? under : top) - (railH + pr);   // с плот — краката и стойките до плота (заваряват се за него)
     const lowOk = lvY[lv - 1] - trayD >= railH + pr - 0.5;
-    const blankW = L + 2 * (e - 2), blankD = D + 2 * (e - 2);
-    return { open, nSec, sideR, posts, angles, L, D, H, pr, sec, secReal, inset, lv, auto, pitch, first, trayD, railH, e, fg, an, th, peroH, peroW, top, under,
-             fx0, fx1, fz0, fz1, frameX, frameZ, xL0, xL1, xR0, xR1, pA0, pA1, zB0, zB1, zF0, zF1, lenZ, botX, botLenX:botX[1] - botX[0], botZx,
+    const cT = PRICE.topCut / 2, st = PRICE.stretch, fS = e + Math.max(0, r - st) - cT, fF = e + Math.max(0, rF - st) + (hF > 0 ? hF - st : 0) - cT;
+    const blankW = L + 2 * fS, blankD = D + fS + fF, bends = open ? 4 : 8 + (hF > 0 ? 1 : 0);
+    return { open, nSec, sideR, posts, angles, L, D, H, pr, sec, secReal, inset, lv, auto, pitch, first, trayD, railH, e, r, rF, hF, fS, fF, bends, fg, fgF, an, th, peroH, peroW, top, under,
+             fx0, fx1, fz0, fz1, frameX, frameZ, frameM, xL0, xL1, xR0, xR1, pA0, pA1, zB0, zB1, zF0, zF1, lenZ, botX, botLenX:botX[1] - botX[0], botZx,
              legLen, postLen, lvY, lowOk, blankW, blankD, minRail, mid:0, single:true,
              ok:inset >= -0.5 && postLen > 0 && lvY[lv - 1] > 0 && railH >= 0 };
   }
@@ -1469,7 +1474,7 @@
     [g.xL0, g.xR0].forEach(x => [g.zB0, g.zF0].forEach(z => B(x, 0, z, pr, g.legLen, pr, "leg")));
     g.posts.forEach(x => [g.zB0, g.zF0].forEach(z => B(x, yb + pr, z, pr, g.postLen, pr, "leg")));
     [g.zB0, g.zF0].forEach(z => B(g.botX[0], yb, z, g.botLenX, pr, pr, "rail")); g.botZx.forEach(x => B(x, yb, g.zB1, pr, pr, g.lenZ, "rail"));   // долна спънка
-    [g.fz0, g.fz1 - pr].forEach(z => B(g.fx0, yt, z, g.frameX, pr, pr, "rail")); [g.fx0, g.fx1 - pr].forEach(x => B(x, yt, g.fz0 + pr, pr, pr, g.frameZ - 2 * pr, "rail"));   // горна рамка
+    if(g.open){ [g.fz0, g.fz1 - pr].forEach(z => B(g.fx0, yt, z, g.frameX, pr, pr, "rail")); [g.fx0, g.fx1 - pr].forEach(x => B(x, yt, g.fz0 + pr, pr, pr, g.frameZ - 2 * pr, "rail")); }   // горна рамка (само отворената)
     if(g.open){
       const t = 1.5, hP = pr + g.peroH, w = g.peroW;
       [[0, 0, 1, 1], [g.L, 0, -1, 1], [0, g.D, 1, -1], [g.L, g.D, -1, -1]].forEach(([cx, cz, sx, sz]) => {   // ъглово перо: 2 крила отвън на ъгъла
@@ -1523,8 +1528,8 @@
   }
   function cstandPrice(p){
     const g = cstandGeo(p), wcm = 2 * g.pr / 10;   // шев = половин обиколка на профила (30×30 → 6 см, 40×40 → 8 см)
-    const m = (2 * g.frameX + 2 * g.frameZ + 4 * g.legLen + 2 * g.posts.length * g.postLen + 2 * g.botLenX + g.botZx.length * g.lenZ) / 1000;
-    const mA = g.angles.length * g.lv * g.lenZ / 1000, tubeJ = 4 + 4 + 4 * g.posts.length + 4 + 2 * g.botZx.length, angJ = g.angles.length * g.lv * 2;   // рамка (ъгли), крака, стойки (2 края × 2), спънки
+    const m = (g.frameM + 4 * g.legLen + 2 * g.posts.length * g.postLen + 2 * g.botLenX + g.botZx.length * g.lenZ) / 1000;
+    const mA = g.angles.length * g.lv * g.lenZ / 1000, tubeJ = (g.open ? 4 : 0) + 4 + 4 * g.posts.length + 4 + 2 * g.botZx.length, angJ = g.angles.length * g.lv * 2;   // рамка (ъгли), крака, стойки (2 края × 2), спънки
     const lines = [];
     if(g.open){ const a = 4 * 2 * g.peroW * (g.pr + g.peroH) / 1e6; lines.push(["Лист 1.5 мм — 4 пера", rf(a * 1e4) + " дм² × " + PRICE.sheetM2 + " €/м²", a * PRICE.sheetM2]); }
     else { const sh = blankCost(g.blankW, g.blankD); lines.push(["Лист 1.5 мм — плот", rf(g.blankW) + " × " + rf(g.blankD) + (sh.t ? " от лист " + sh.t.W + "×" + sh.t.H + (sh.f > PRICE.fullSheetAt ? " (цял)" : " (" + Math.round(sh.f * 100) + "%)") : ""), sh.c]); }
@@ -1534,7 +1539,7 @@
     const labour = [["Заварки — профил", tubeJ + " шева × " + rf(wcm) + " см × " + PRICE.weldPerCm.toFixed(2) + " €", tubeJ * wcm * PRICE.weldPerCm],
                     ["Заварки — винкели", angJ + " края × " + PRICE.weldAngleCm + " см × " + PRICE.weldPerCm.toFixed(2) + " €", angJ * PRICE.weldAngleCm * PRICE.weldPerCm]];
     if(g.open) labour.push(["Заварки — пера", "4 × 2 шева × 4 см × " + PRICE.weldPerCm.toFixed(2) + " €", 4 * 2 * 4 * PRICE.weldPerCm], ["Огъвания — пера", "4 × " + PRICE.bend.toFixed(2) + " €", 4 * PRICE.bend]);
-    else labour.push(["Огъвания — плот", "4 × " + PRICE.bend.toFixed(2) + " €", 4 * PRICE.bend]);
+    else labour.push(["Огъвания — плот", g.bends + " × " + PRICE.bend.toFixed(2) + " €", g.bends * PRICE.bend]);
     const mat = lines.reduce((a, l) => a + l[2], 0), lab = labour.reduce((a, l) => a + l[2], 0);
     return { lines, labour, client:mat * (1 + PRICE.markupPct / 100) + lab, cost:mat + lab };
   }
