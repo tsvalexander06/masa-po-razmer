@@ -4367,6 +4367,248 @@
   }
 
   /* ---------- burger menu / pages ---------- */
+  /* ---------- Аспиратор (стенен, кутия) — готов чертеж ----------
+     Кутия L × D × H, отдолу отворена. Отзад (до стената) — наклонена редица лабиринтни филтри: долният им ръб стъпва в
+     коритото за мазнина (сгънато от долния ръб на задния панел), горният влиза в наклонен U-държач. Зад филтрите — камера
+     (между стената, филтрите, затварящата планка и тавана); отгоре на камерата — шийка за кръгла тръба.
+     По долния ръб на предния и страничните панели — улей за кондензата. Координати: z — от стената, y — от долния ръб. */
+  const HOOD_KG_FILTER = 3;   // кг на филтър 500 × 500 (за товарителницата — приблизително)
+  function hoodGeo(p){
+    const n = (k, d) => { const v = +p[k]; return isFinite(v) && v > 0 ? v : d; };
+    const L = n("L", 1600), D = n("D", 1000), H = n("H", 500), th = n("th", 1), fW = n("fW", 500), fH = n("fH", 500), fT = n("fT", 50),
+          duct = n("duct", 250), ductH = n("ductH", 100), gw = n("gw", 75), gl = n("gl", 25), trW = n("trW", 60), trD = n("trD", 40), fl = n("fl", 25);
+    const angWant = Math.min(75, Math.max(30, n("ang", 50))), warns = [];
+    const uW = fT + 4;                                         // U-държачът — по дебелината на филтъра + 4 мм хлабина
+    const at = a => {
+      const r = a * Math.PI / 180, sa = Math.sin(r), ca = Math.cos(r);
+      const zA = th + trW / 2, yA = th + 2 + fT / 2 * ca;      // долният ръб на филтъра (оста) — в коритото
+      const zB = zA + fH * ca, yB = yA + fH * sa;              // горният ръб
+      const clr = Math.ceil(trD / sa) + 5, hu = clr + 20;      // ход нагоре, за да излезе от коритото; 20 мм остават в държача
+      const zC = zB + clr * ca, yC = yB + clr * sa;            // дъното на U-държача (по оста)
+      const zP = zC + uW / 2 * sa, yP = yC - uW / 2 * ca;      // предният ъгъл на държача — тук стъпва затварящата планка
+      return { a, sa, ca, zA, yA, zB, yB, clr, hu, zC, yC, zP:Math.round(zP), yP, Hc:Math.round(H - th - yP) };
+    };
+    let s = at(angWant);
+    while(s.Hc < 30 && s.a > 30) s = at(s.a - 1);
+    if(s.a < angWant) warns.push("Наклонът на филтрите е намален на " + s.a + "° (кутията е ниска за " + angWant + "°)" + (s.a < 45 ? " — под 45° мазнината се стича трудно; увеличете височината." : "."));
+    if(s.Hc < 30) warns.push("Кутията е твърде ниска за филтри " + fH + " мм — увеличете височината.");
+    const inner = L - 2 * th, nF = Math.max(0, Math.floor(inner / fW)), rest = inner - nF * fW, pw = rest / 2;
+    const plates = pw >= 20, zP = s.zP, zDuct = Math.round((th + zP) / 2);
+    if(!nF) warns.push("Не се събира нито един филтър — увеличете дължината.");
+    if(duct + 40 > zP - th) warns.push("Тръбата Ø" + duct + " не се събира над камерата (" + fmt(zP - th) + " мм) — по-малка тръба, по-голям наклон или по-високи филтри.");
+    if(D < zP + gw + 150) warns.push("Дълбочината е малка: от камерата до улея отпред остават " + fmt(D - zP - gw) + " мм (поне 150).");
+    if(L > 2500) warns.push("Над 2500 мм — по-добре на 2 модула (листът е 2500 мм).");
+    if(L > 1800) warns.push("Над 1800 мм — помислете за 2 шийки (по една на всеки ~1.2 м).");
+    if(rest > 0 && !plates) warns.push("Между филтрите и стените остават по " + fmt(pw) + " мм — затварят се със сгъвката на страничния панел или с ъгълче.");
+    const part = (tag, name, L0, W0, qty, edges, holes, notes) => Object.assign(normPart({ pid:"hood-" + tag, name, qty, th, L:L0, W:W0, edges, holes, notes }), { tag });
+    const seg = (len, dir) => ({ len, dir });
+    const parts = [
+      part("front", "Преден панел", L, H, 1, { front:[seg(gw, "up"), seg(gl, "in")], back:[seg(fl, "up")] }, [],
+        "Отдолу — улей за кондензата: " + gw + " навътре (хоризонтално) + " + gl + " нагоре; отгоре — сгъвка " + fl + " навътре за тавана. В ъглите улеят се реже на 45° и се заварява със страничния."),
+      part("side", "Страничен панел", D - 2 * th, H, 2, { front:[seg(gw, "up"), seg(gl, "in")], back:[seg(fl, "up")], left:[seg(20, "up")], right:[seg(20, "up")] }, [],
+        "Между предния и задния панел. Отдолу — същият улей " + gw + " + " + gl + "; отгоре — сгъвка " + fl + "; отпред и отзад — пера по 20 мм навътре (заваряват се към панелите). Отзад улеят опира в коритото — срязва се по него."),
+      part("back", "Заден панел (до стената)", L, H, 1, { front:[seg(trW, "up"), seg(trD, "in")], back:[seg(fl, "up")] },
+        [[100, H - 70], [L - 110, H - 70], [100, 150], [L - 110, 150]].map(([x, y]) => ({ w:10, h:10, x, y })),
+        "Отдолу — корито за мазнината: " + trW + " навътре + " + trD + " нагоре (в него стъпват филтрите). В средата на коритото — отвор Ø20 за нипела на чашката. 4 отвора Ø10 за дюбелите (квадратите в схемата — само за място)."),
+      part("top", "Таван", L, D, 1, {}, [{ w:duct, h:duct, x:(L - duct) / 2, y:D - zDuct - duct / 2 }],
+        "Лежи върху горните сгъвки на панелите. Отвор — КРЪГ Ø" + duct + " (квадратът в схемата е само за мястото), центърът му на " + fmt(zDuct) + " мм от стената, по средата на дължината."),
+      ...(s.Hc >= 40 ? [part("close", "Затваряща планка (пред камерата)", inner, s.Hc, 1, { back:[seg(15, "up")] }, [],
+        "Вертикално, на " + fmt(zP) + " мм от стената: отгоре — сгъвка 15 към тавана, отдолу — заварява се за предния ръб на U-държача. Краищата — към страничните панели (непрекъснат шев).")] : []),
+      part("holder", "Горен държач на филтрите (U)", inner, uW, 1, { front:[seg(s.hu, "up")], back:[seg(s.hu, "up")] }, [],
+        "U " + uW + " (светло " + fT + " + 4) с пера " + s.hu + " мм, наклонен под " + s.a + "° — по оста на филтрите, отворът надолу. Филтърът се вдига " + s.clr + " мм нагоре по наклона, излиза от коритото и се вади."),
+      ...(plates ? [part("plate", "Сляпа планка (край на редицата)", pw, fH, 2, {}, [], "Стои като филтър — в коритото и в държача; по една отляво и отдясно на филтрите.")] : []),
+      part("collar", "Шийка за тръбата", Math.round(Math.PI * duct), ductH, 1, {}, [], "Навива се на Ø" + duct + ", шевът се заварява; заварява се върху тавана над отвора (непрекъснат шев).")
+    ];
+    const pg = parts.map(q => ({ p:q, g:partGeo(q), r:computePart(q, 0) }));
+    pg.forEach(x => x.g.warns.forEach(w => warns.push(x.p.name + ": " + w)));
+    // заварки (см): непрекъснати — където минава мазнина/кондензат или камерата трябва да е плътна; прихватки 2 см през 10 см — тавана
+    const cm = v => v / 10, sideW = D - 2 * th;
+    const welds = [
+      ["Вертикалните ъгли на кутията (отвън)", 4, cm(H), "непрекъснат"],
+      ["Улеят в предните ъгли (на 45°)", 2, cm(gw + gl), "непрекъснат, без пропуски"],
+      ["Улеят на страните към коритото (отзад)", 2, cm(gw + gl), "непрекъснат, без пропуски"],
+      ["Краищата на коритото към страните", 2, cm(trW + trD), "непрекъснат, без пропуски"],
+      ["Таванът към горните сгъвки", 1, cm(2 * (L + D)) * 0.2, "прихватки 2 см през 10 см (" + fmt(cm(2 * (L + D))) + " см периметър)"],
+      ...(s.Hc >= 40 ? [["Затваряща планка — краищата към страните", 2, cm(s.Hc), "непрекъснат (камерата — плътна)"], ["Затваряща планка — към тавана и към държача", 2, cm(inner) * 0.2, "прихватки 2 см през 10 см"]]
+        : [["Държачът — към тавана", 1, cm(inner) * 0.2, "прихватки 2 см през 10 см"]]),
+      ["U-държачът — краищата към страните", 2, cm(uW + 2 * s.hu), "непрекъснат"],
+      ["Шийката — шевът и към тавана", 1, cm(ductH + Math.PI * duct), "непрекъснат"],
+      ["Нипелът за чашката (Ø20) — към коритото", 1, cm(Math.PI * 20), "непрекъснат"]
+    ];
+    const weldCm = welds.reduce((a, w) => a + w[1] * w[2], 0);
+    const bends = pg.reduce((a, x) => a + x.g.bends * x.p.qty, 0);
+    const kg = pg.reduce((a, x) => a + x.g.kg * x.p.qty, 0) + nF * HOOD_KG_FILTER;
+    return { L, D, H, th, fW, fH, fT, duct, ductH, gw, gl, trW, trD, fl, uW, s, ang:s.a, nF, rest, pw, plates, zP, zDuct, sideW, inner, parts, pg, welds, weldCm, bends, kg, warns };
+  }
+  function hoodPrice(p){
+    const g = hoodGeo(p), lines = [], labour = [], fE = +p.filterEach > 0 ? +p.filterEach : 25, cE = +p.cupEach > 0 ? +p.cupEach : 8;
+    g.pg.forEach(({ p:q, g:pg }) => { const sh = blankCost(pg.BW, pg.BH), k = q.th / 1.5;
+      lines.push(["Лист " + q.th + " мм — " + q.name[0].toLowerCase() + q.name.slice(1), (q.qty > 1 ? q.qty + " × " : "") + rf(pg.BW) + " × " + rf(pg.BH) + (sh.t ? " от лист " + sh.t.W + "×" + sh.t.H + (sh.f > PRICE.fullSheetAt ? " (цял)" : " (" + Math.round(sh.f * 100) + "%)") : "") + (k !== 1 ? " × " + q.th + "/1.5" : ""), q.qty * sh.c * k]); });
+    if(g.nF) lines.push(["Лабиринтни филтри " + g.fW + "×" + g.fH + "×" + g.fT, g.nF + " × " + fE.toFixed(2) + " €", g.nF * fE]);
+    lines.push(["Чашка за мазнина + нипел", "1 × " + cE.toFixed(2) + " €", cE]);
+    labour.push(["Заварки", rf(g.weldCm) + " см × " + PRICE.weldPerCm.toFixed(2) + " €", g.weldCm * PRICE.weldPerCm]);
+    labour.push(["Огъвания", g.bends + " × " + PRICE.bend.toFixed(2) + " €", g.bends * PRICE.bend]);
+    const mat = lines.reduce((a, l) => a + l[2], 0), lab = labour.reduce((a, l) => a + l[2], 0);
+    return { g, lines, labour, mat, lab, client:mat * (1 + PRICE.markupPct / 100) + lab, cost:mat + lab };
+  }
+  // 3D: отпред-отляво, отдолу (както се вижда в кухнята); предният панел — прозрачен, за да се виждат филтрите
+  function hoodSvg(p){
+    const g = hoodGeo(p), s = g.s, th0 = 32 * Math.PI / 180, ph = -20 * Math.PI / 180;
+    const ct = Math.cos(th0), st = Math.sin(th0), cp = Math.cos(ph), sp = Math.sin(ph);
+    const c = [-st * cp, sp, ct * cp], r = [ct, 0, st], u = [sp * st, cp, -sp * ct];
+    const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+    const P = q => [dot(q, r), -dot(q, u)], faces = [];
+    // редът на рисуване е зададен ръчно (отзад напред за този ъгъл) — големите стени не се сортират добре по център
+    const face = (pts, fill, op, lines) => faces.push({ pts, fill, op:op == null ? 1 : op, lines });
+    const { L, D, H } = g;
+    const quadX = (x0, x1, a, b, fill, op) => face([[x0, a[1], a[0]], [x1, a[1], a[0]], [x1, b[1], b[0]], [x0, b[1], b[0]]], fill, op);   // a, b — [z, y]
+    face([[0, 0, 0], [L, 0, 0], [L, H, 0], [0, H, 0]], "#cbd5e1");                         // заден панел
+    face([[0, H, 0], [L, H, 0], [L, H, D], [0, H, D]], "#e2e8f0");                         // таван (отвътре)
+    face([[L, 0, 0], [L, 0, D], [L, H, D], [L, H, 0]], "#c3cddb");                         // десен страничен (отвътре)
+    if(s.Hc >= 40) quadX(0, L, [s.zP, s.yP], [s.zP, H], "#dbe3ee");                       // затваряща планка
+    const perp = [-s.sa, s.ca];                                                            // наклоненият U-държач (дъното му)
+    quadX(0, L, [s.zC - perp[0] * g.uW / 2, s.yC - perp[1] * g.uW / 2], [s.zC + perp[0] * g.uW / 2, s.yC + perp[1] * g.uW / 2], "#94a3b8");
+    quadX(0, L, [0, 0], [g.trW, 0], "#94a3b8"); quadX(0, L, [g.trW, 0], [g.trW, g.trD], "#a8b3c3");   // корито
+    // филтрите и сляпите планки — в равнината на оста
+    const A = [s.zA, s.yA], B = [s.zB, s.yB], x0 = g.th + (g.plates ? g.pw : g.rest / 2);
+    const band = (xa, xb, fill, stripes) => {
+      const lines = [];
+      if(stripes) for(let x = xa + 25; x < xb - 5; x += 25) lines.push([[x, A[1] + 6 * s.sa, A[0] + 6 * s.ca], [x, B[1] - 6 * s.sa, B[0] - 6 * s.ca]]);
+      face([[xa, A[1], A[0]], [xb, A[1], A[0]], [xb, B[1], B[0]], [xa, B[1], B[0]]], fill, 1, lines);
+    };
+    if(g.plates){ band(g.th, x0, "#9ca3af"); band(x0 + g.nF * g.fW, L - g.th, "#9ca3af"); }
+    for(let i = 0; i < g.nF; i++) band(x0 + i * g.fW + 3, x0 + (i + 1) * g.fW - 3, "#e5e7eb", true);
+    face([[0, 0, 0], [0, 0, D], [0, H, D], [0, H, 0]], "#d5dde8");                         // ляв страничен (отвън)
+    [[L, L - g.gw], [0, g.gw]].forEach(([a, b]) => { face([[a, 0, 0], [b, 0, 0], [b, 0, D], [a, 0, D]], "#b8c3d2"); face([[b, 0, 0], [b, g.gl, 0], [b, g.gl, D], [b, 0, D]], "#a8b3c3"); });   // улеите отстрани
+    quadX(0, L, [D - g.gw, 0], [D - g.gw, g.gl], "#a8b3c3"); quadX(0, L, [D, 0], [D - g.gw, 0], "#b8c3d2");   // улей отпред
+    face([[0, 0, D], [L, 0, D], [L, H, D], [0, H, D]], "#e8eef6", 0.22);                  // преден панел (прозрачен)
+    const all = faces.flatMap(f => f.pts.map(P)), mnX = Math.min(...all.map(q => q[0])), mxX = Math.max(...all.map(q => q[0])), mnY = Math.min(...all.map(q => q[1])), mxY = Math.max(...all.map(q => q[1]));
+    const VW = 760, pad = 30, k = Math.min((VW - 2 * pad) / (mxX - mnX), 380 / (mxY - mnY)), VH = Math.round((mxY - mnY) * k + 2 * pad + 20);
+    const X = v => (pad + (v - mnX) * k).toFixed(1), Y = v => (pad + (v - mnY) * k).toFixed(1);
+    const out = faces.map(f => '<polygon points="' + f.pts.map(P).map(q => X(q[0]) + ',' + Y(q[1])).join(' ') + '" fill="' + f.fill + '" fill-opacity="' + f.op + '" stroke="#334155" stroke-width="' + (f.op < 1 ? 1.4 : 0.8) + '" stroke-linejoin="round"/>' +
+      (f.lines && f.lines.length ? '<g stroke="#94a3b8" stroke-width="1">' + f.lines.map(([a, b]) => { const p1 = P(a), p2 = P(b); return '<line x1="' + X(p1[0]) + '" y1="' + Y(p1[1]) + '" x2="' + X(p2[0]) + '" y2="' + Y(p2[1]) + '"/>'; }).join("") + '</g>' : '')).join("");
+    return '<figure class="scheme"><svg viewBox="0 0 ' + VW + ' ' + VH + '" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system,Segoe UI,Roboto,Arial,sans-serif">' + out +
+      '<text x="' + VW / 2 + '" y="' + (VH - 8) + '" text-anchor="middle" font-size="12" fill="#64748b">предният панел — прозрачен · ' + g.nF + ' филтъра под ' + g.ang + '° до стената · шийката — отгоре (виж разреза)</text></svg>' +
+      '<figcaption>Аспиратор ' + g.L + ' × ' + g.D + ' × ' + g.H + ' мм — изглед отпред-отляво, отдолу</figcaption></figure>';
+  }
+  // 2D: разрез отстрани (с размерите) и изглед отпред без предния панел
+  function hoodViews(p){
+    const g = hoodGeo(p), s = g.s;
+    const mk = (W, Hh, draw, title, VW0) => {
+      const padL = 90, padR = 130, padT = 58, padB = 70, VW = VW0 || 760, k = Math.min((VW - padL - padR) / W, 340 / Hh), VH = Math.round(Hh * k + padT + padB);
+      const X = x => +(padL + x * k).toFixed(1), Y = y => +(padT + (Hh - y) * k).toFixed(1), out = [];
+      const pl = (pts, sw, col, fill, dash) => out.push('<polyline points="' + pts.map(([x, y]) => X(x) + ',' + Y(y)).join(' ') + '" fill="' + (fill || 'none') + '" stroke="' + (col || '#15223a') + '" stroke-width="' + (sw || 2.5) + '" stroke-linejoin="miter"' + (dash ? ' stroke-dasharray="' + dash + '"' : '') + '/>');
+      const tx = (x, y, t, o) => out.push('<text x="' + X(x) + '" y="' + Y(y) + '" ' + (o || 'font-size="12" fill="#334155"') + ' style="paint-order:stroke;stroke:#fff;stroke-width:3px">' + esc(t) + '</text>');
+      const hd = (a, b, y, t, off) => { const py = Y(y) + (off || 0); out.push('<line x1="' + X(a) + '" y1="' + py + '" x2="' + X(b) + '" y2="' + py + '" stroke="#1552c7" stroke-width="1.1" marker-start="url(#hAr)" marker-end="url(#hAr)"/>' +
+        '<text x="' + ((X(a) + X(b)) / 2) + '" y="' + (py - 5) + '" text-anchor="middle" font-size="13" font-weight="700" fill="#1552c7" style="paint-order:stroke;stroke:#fff;stroke-width:3px">' + esc(t) + '</text>'); };
+      const vd = (a, b, x, t, off, side) => { const px = X(x) + (off || 0); out.push('<line x1="' + px + '" y1="' + Y(a) + '" x2="' + px + '" y2="' + Y(b) + '" stroke="#1552c7" stroke-width="1.1" marker-start="url(#hAr)" marker-end="url(#hAr)"/>' +
+        '<text x="' + (px + (side < 0 ? -6 : 6)) + '" y="' + ((Y(a) + Y(b)) / 2 + 5) + '" text-anchor="' + (side < 0 ? 'end' : 'start') + '" font-size="13" font-weight="700" fill="#1552c7" style="paint-order:stroke;stroke:#fff;stroke-width:3px">' + esc(t) + '</text>'); };
+      draw({ pl, tx, hd, vd, X, Y, k, out });
+      return '<figure class="scheme"><svg viewBox="0 0 ' + VW + ' ' + VH + '" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system,Segoe UI,Roboto,Arial,sans-serif">' +
+        '<defs><marker id="hAr" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,2 L5,5 L0,8" fill="none" stroke="#1552c7" stroke-width="1.5"/></marker></defs>' +
+        out.join("") + '</svg><figcaption>' + esc(title) + '</figcaption></figure>';
+    };
+    const { D, H } = g, Ht = H + g.ductH;
+    const side = mk(D, Ht, d => {
+      // стената
+      d.out.push('<rect x="' + (d.X(0) - 16) + '" y="' + d.Y(Ht + 20) + '" width="16" height="' + (d.Y(-20) - d.Y(Ht + 20)) + '" fill="url(#hHatch)" stroke="#64748b"/>');
+      d.out.unshift('<defs><pattern id="hHatch" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="8" stroke="#94a3b8" stroke-width="2"/></pattern></defs>');
+      d.tx(-2, Ht + 26, "стена", 'font-size="11" fill="#64748b" text-anchor="end"');
+      // заден панел с коритото, таван, преден панел с улея
+      d.pl([[g.trW, g.trD], [g.trW, 0], [0, 0], [0, H - g.fl * 0], [g.fl, H]], 2.5);
+      d.pl([[0, H], [D, H]], 2.5);
+      d.pl([[D - g.fl, H], [D, H], [D, 0], [D - g.gw, 0], [D - g.gw, g.gl]], 2.5);
+      // страничният панел — в далечината (пунктир), улеят му
+      d.pl([[0, 0], [D, 0]], 1, '#94a3b8', null, '4 3');
+      // филтърът: правоъгълник по оста
+      const ax = [s.ca, s.sa], pp = [-s.sa, s.ca], h2 = g.fT / 2;
+      const A = [s.zA, s.yA], B = [s.zB, s.yB], cor = (q, sg) => [q[0] + pp[0] * h2 * sg, q[1] + pp[1] * h2 * sg];
+      d.pl([cor(A, 1), cor(B, 1), cor(B, -1), cor(A, -1), cor(A, 1)], 1.5, '#475569', '#e5e7eb');
+      for(let t = 0.1; t < 0.95; t += 0.1){ const q = [A[0] + ax[0] * g.fH * t, A[1] + ax[1] * g.fH * t]; d.pl([cor(q, 1), cor(q, -1)], 0.8, '#94a3b8'); }
+      // U-държачът
+      const C = [s.zC, s.yC], uw = g.uW / 2, ub = q => [q[0] - ax[0] * s.hu, q[1] - ax[1] * s.hu];
+      const c1 = [C[0] + pp[0] * uw, C[1] + pp[1] * uw], c2 = [C[0] - pp[0] * uw, C[1] - pp[1] * uw];
+      d.pl([ub(c1), c1, c2, ub(c2)], 2.5);
+      // затварящата планка
+      if(s.Hc >= 40) d.pl([[s.zP, s.yP], [s.zP, H], [s.zP + 15, H]], 2.5); else d.pl([c2, [c2[0], H]], 1.5, '#dc2626', null, '4 3');
+      // шийката
+      const z1 = g.zDuct - g.duct / 2, z2 = g.zDuct + g.duct / 2;
+      d.pl([[z1, H], [z1, Ht]], 2.5); d.pl([[z2, H], [z2, Ht]], 2.5);
+      d.pl([[g.zDuct, H - 30], [g.zDuct, Ht + 15]], 0.8, '#64748b', null, '8 3 2 3');
+      // размери
+      d.hd(0, D, 0, fmt(D) + " дълбочина", 46);
+      d.hd(0, g.trW, 0, fmt(g.trW), 24); d.hd(D - g.gw, D, 0, fmt(g.gw), 24);
+      d.hd(0, s.zP, Ht, "камера " + fmt(s.zP), -30);
+      d.hd(z1, z2, Ht, "Ø" + g.duct, -8);
+      d.vd(0, H, D, fmt(H) + " височина", 30, 1);
+      d.vd(H, Ht, D, fmt(g.ductH) + " шийка", 30, 1);
+      d.vd(0, g.trD, 0, fmt(g.trD), -26, -1);
+      d.vd(0, g.gl, D - g.gw, fmt(g.gl), -8, -1);
+      if(s.Hc >= 40) d.vd(s.yP, H, s.zP, fmt(s.Hc), -6, -1);
+      d.tx(s.zA + 75, s.yA + 25, s.a + "°", 'font-size="13" font-weight="700" fill="#7c3aed"');
+      d.tx((s.zA + s.zB) / 2 + 30, (s.yA + s.yB) / 2 - 10, "филтър " + g.fH + " × " + g.fT, 'font-size="12" font-weight="600" fill="#475569"');
+      d.tx(s.zC + 30, s.yC + 4, "U-държач " + g.uW + " × " + s.hu, 'font-size="12" font-weight="600" fill="#475569"');
+      d.tx(g.th + 15, s.yP - 30, "камера", 'font-size="12" font-weight="600" fill="#7c3aed"');
+      d.tx(g.trW + 10, -32, "корито + чашка", 'font-size="11" fill="#475569"');
+      d.tx(D - g.gw - 4, g.gl + 22, "улей за кондензата", 'font-size="11" fill="#475569" text-anchor="end"');
+    }, "Разрез отстрани — филтрите отзад под " + s.a + "°, долният им ръб в коритото, горният в U-държача; камерата (" + fmt(s.zP) + " мм) зад филтрите, шийката Ø" + g.duct + " — на " + fmt(g.zDuct) + " мм от стената");
+    const front = mk(g.L, Ht, d => {
+      d.pl([[0, 0], [0, H], [g.L, H], [g.L, 0]], 2.5);
+      d.pl([[0, 0], [g.L, 0]], 1, '#94a3b8', null, '4 3');
+      const y0 = s.yA - g.fT / 2 * s.ca, y1 = s.yB + g.fT / 2 * s.ca, x0 = g.th + (g.plates ? g.pw : g.rest / 2);
+      if(g.plates){ d.pl([[g.th, y0], [x0, y0], [x0, y1], [g.th, y1], [g.th, y0]], 1.2, '#475569', '#d1d5db'); d.pl([[x0 + g.nF * g.fW, y0], [g.L - g.th, y0], [g.L - g.th, y1], [x0 + g.nF * g.fW, y1], [x0 + g.nF * g.fW, y0]], 1.2, '#475569', '#d1d5db'); }
+      for(let i = 0; i < g.nF; i++){ const a = x0 + i * g.fW, b = a + g.fW;
+        d.pl([[a + 3, y0], [b - 3, y0], [b - 3, y1], [a + 3, y1], [a + 3, y0]], 1.2, '#475569', '#f1f5f9');
+        for(let x = a + 25; x < b - 10; x += 25) d.pl([[x, y0 + 4], [x, y1 - 4]], 0.7, '#94a3b8');
+        d.tx((a + b) / 2, (y0 + y1) / 2, "филтър " + (i + 1), 'font-size="12" font-weight="700" fill="#334155" text-anchor="middle"'); }
+      const z1 = g.L / 2 - g.duct / 2, z2 = g.L / 2 + g.duct / 2;
+      d.pl([[z1, H], [z1, Ht], [z2, Ht], [z2, H]], 2.5);
+      d.hd(0, g.L, 0, fmt(g.L) + " дължина", 46);
+      if(g.nF) d.hd(x0, x0 + g.nF * g.fW, 0, g.nF + " × " + g.fW + " = " + fmt(g.nF * g.fW), 22);
+      if(g.plates){ d.hd(g.th, x0, y1, fmt(g.pw), -10); d.hd(x0 + g.nF * g.fW, g.L - g.th, y1, fmt(g.pw), -10); }
+      d.hd(z1, z2, Ht, "Ø" + g.duct, -8);
+      d.vd(0, H, g.L, fmt(H), 30, 1);
+      d.vd(y0, y1, 0, fmt(y1 - y0), -14, -1);
+    }, "Изглед отпред без предния панел — " + g.nF + " филтъра " + g.fW + " × " + g.fH + (g.plates ? ", отстрани — сляпи планки по " + fmt(g.pw) + " мм" : "") + "; шийката — по средата");
+    return { side, front };
+  }
+  function hoodHtml(p){
+    const g = hoodGeo(p), v = hoodViews(p), pp = hoodPrice(p), s = g.s, fE = +p.filterEach > 0 ? +p.filterEach : 25;
+    const rows = g.pg.map(({ p:q, g:pg }) => ({ part:q.name, mat:"Лист инокс " + q.th + " мм", size:fmt(pg.BW) + " × " + fmt(pg.BH), qty:q.qty, note:"Готов: " + fmt(q.L) + " × " + fmt(q.W) + " мм. " + q.notes }))
+      .concat(g.nF ? [{ part:"Лабиринтен филтър", mat:"Купува се", size:g.fW + " × " + g.fH + " × " + g.fT, qty:g.nF, note:"Инокс, с дръжки; ламелите — вертикално (по наклона), за да се стича мазнината." }] : [],
+        [{ part:"Чашка за мазнина + нипел Ø20", mat:"Купува се", size:"—", qty:1, note:"Под отвора в средата на коритото; нипелът се заварява." },
+         { part:"Дюбели/анкери за стената", mat:"Купува се", size:"Ø10", qty:4, note:"През отворите в задния панел; при тежък аспиратор — и конзоли/верижки от тавана." }]);
+    const bendRows = g.pg.flatMap(({ p:q, r }) => r.bendRows.map(b => ({ part:q.name, side:b.side, profile:b.profile, lines:b.lines })));
+    const sideTxt = { "Отпред":"долу", "Отзад":"горе", "Ляво":"ляво", "Дясно":"дясно" };
+    return '<div class="card rdycard"><h2>Аспиратор (стенен)</h2>' +
+      '<div class="printsum"><b>' + g.L + ' × ' + g.D + ' × ' + g.H + ' мм</b> · лист инокс ' + g.th + ' мм · <b>' + g.nF + ' лабиринтни филтъра ' + g.fW + ' × ' + g.fH + '</b> отзад, под <b>' + s.a + '°</b>' +
+        (g.plates ? ' + 2 сляпи планки по ' + fmt(g.pw) + ' мм' : '') + ' · корито за мазнина ' + g.trW + ' × ' + g.trD + ' с чашка · улей за кондензата отпред и отстрани ' + g.gw + ' + ' + g.gl + ' · ' +
+        'камера ' + fmt(s.zP) + ' мм · шийка <b>Ø' + g.duct + '</b> × ' + g.ductH + ' мм · заварки ' + fmt(g.weldCm) + ' см · ' + g.bends + ' огъвания' + kgSum(g.kg, 1) + ' (с филтрите ~' + HOOD_KG_FILTER + ' кг/бр.)</div>' +
+      g.warns.map(w => '<div class="warnbox">⚠ ' + esc(w) + '</div>').join("") +
+      '<div class="rdy3d">' + hoodSvg(p) + '</div><div class="rdyviews">' + v.side + v.front + '</div>' +
+      '</div>' +
+      readyCutCard("Аспиратор",
+      '<h3>Сглобяване и заваряване — по ред</h3><ol class="muted" style="margin:4px 0 0 18px;padding:0">' +
+        ['Огънете всички детайли; в ъглите на улея и коритото срежете на 45°.',
+         'Поставете страничните панели между предния и задния (перата им — отвътре) и заварете 4-те вертикални ъгъла отвън.',
+         'Заварете ъглите на улея и краищата на коритото непрекъснато — да не тече; изчистете и проверете с вода.',
+         'Заварете U-държача между страните (наклонен под ' + s.a + '°, по оста на филтрите), после затварящата планка — камерата трябва да е плътна.',
+         'Пробийте отвора Ø20 в средата на коритото и заварете нипела за чашката.',
+         'Поставете тавана върху горните сгъвки (прихватки 2 см през 10 см), изрежете кръга Ø' + g.duct + ' и заварете шийката.',
+         'Шлайфайте и пасивирайте шевовете; поставете филтрите (горе в държача, долу в коритото) и сляпите планки.'].map(t => '<li>' + esc(t) + '</li>').join("") + '</ol>' +
+        '<h3>Детайли за рязане</h3><div class="tw"><table class="cut"><thead><tr><th>Детайл</th><th>Материал</th><th>Размер (мм)</th><th>Бр.</th><th>Бележка</th></tr></thead><tbody>' +
+          rows.map(r => '<tr><td><b>' + esc(r.part) + '</b></td><td>' + esc(r.mat) + '</td><td class="size">' + esc(r.size) + '</td><td class="q">' + r.qty + '</td><td>' + esc(r.note) + '</td></tr>').join("") + '</tbody></table></div>' +
+        '<h3>Огъвания — линии от ръба на заготовката (мм)</h3><div class="tw"><table class="cut bends"><thead><tr><th>Детайл</th><th>Страна в схемата</th><th>Профил (външни размери)</th><th>Линии на огъване от ръба</th></tr></thead><tbody>' +
+          bendRows.map(b => '<tr><td>' + esc(b.part) + '</td><td>' + esc(b.side) + ' (' + esc(sideTxt[b.side] || "") + ')</td><td>' + esc(b.profile) + '</td><td class="size">' + esc(b.lines) + '</td></tr>').join("") + '</tbody></table></div>' +
+        '<div class="muted">В схемите „отпред“ е долният ръб на панела (улеят/коритото), „отзад“ — горният (сгъвката за тавана).</div>' +
+        '<h3>Заварки</h3><div class="tw"><table class="cut bends"><thead><tr><th>Шев</th><th>Бр.</th><th>Дължина (см)</th><th>Вид</th></tr></thead><tbody>' +
+          g.welds.map(w => '<tr><td>' + esc(w[0]) + '</td><td class="q">' + w[1] + '</td><td class="size">' + fmt(w[1] * w[2]) + '</td><td>' + esc(w[3]) + '</td></tr>').join("") +
+          '<tr><td><b>Общо</b></td><td></td><td class="size"><b>' + fmt(g.weldCm) + '</b></td><td></td></tr></tbody></table></div>' +
+        readySheetsHtml(g.pg.flatMap(({ p:q, g:pg }) => Array.from({ length:q.qty }, () => ({ label:q.name.toLowerCase().split(" (")[0], w:pg.BW, h:pg.BH })))) +
+        '<h3>Схеми на детайлите</h3><div class="muted">Сляпите планки и шийката са плоски — само се режат (шийката после се навива).</div><div class="schemes">' + g.pg.filter(x => x.g.bends || x.g.holes.length).map(({ p:q, g:pg }) => partSvg(q, pg)).join("") + '</div>') +
+      readyPriceHtml(pp.lines, pp.labour, "Ламарината — по нови листове (над 2/3 от лист се плаща цял, иначе по площ), × дебелина/1.5; филтрите — " + fE.toFixed(2) + " €/бр. (сменете в полето); заварки — по " + PRICE.weldPerCm.toFixed(2) + " €/см (таванът — прихватки).");
+  }
+
   /* ---------- ГОТОВИ ЧЕРТЕЖИ: изделия, които се правят често (чертеж + разкрой за печат) ----------
      Стойка за тави за миялна машина: основа — рамка от профил 20×10 (лежи на широката страна),
      отгоре — прагове от профил 10×10 (квадрат „П“, трапец или триъгълник), през ~10 см; тавите стоят на ръб между праговете;
@@ -4398,6 +4640,14 @@
               ["shelves","Средни рафтове","бр.",1], ["shelfH","Средният рафт — горна страна от пода","мм (празно = по средата)",""],
               ["prof","Профил на краката","мм",30], ["edge","Кант на плота","мм",30], ["ret","Сгъвка на плота навътре","мм",12], ["sEdge","Кант на рафтовете","мм",20], ["sRet","Сгъвка на рафтовете","мм",12],
               ["feet","Регулируеми крачета — височина","мм (0 = в размера)",0]] }
+    ,
+    hood: { name:"Аспиратор (стенен)", html:p => hoodHtml(p),
+      fields:[["L","Дължина (по стената)","мм",1600], ["D","Дълбочина (от стената)","мм",1000], ["H","Височина на кутията","мм",500],
+              ["th","Лист","","1", [["1","инокс 1 мм"],["1.2","инокс 1.2 мм"],["1.5","инокс 1.5 мм"]]],
+              ["fW","Филтър — ширина (по дължината)","мм",500], ["fH","Филтър — височина","мм",500], ["fT","Филтър — дебелина","мм",50],
+              ["ang","Наклон на филтрите","° от хоризонтала (45–60)",50], ["duct","Тръба — кръгла","мм (Ø)",250], ["ductH","Шийка — височина","мм",100],
+              ["gw","Улей за кондензата — навътре","мм",75], ["gl","Улей — борд нагоре","мм",25], ["trW","Корито за мазнина — широчина","мм",60], ["trD","Корито — борд","мм",40],
+              ["fl","Горна сгъвка (за тавана)","мм",25], ["filterEach","Цена на филтър","€",25], ["cupEach","Цена на чашката за мазнина","€",8]] }
   };
   let RDY_KEY = "rack", RDY = {};
   const rdyDefaults = k => Object.fromEntries(READY[k].fields.map(f => [f[0], f[3]]));
