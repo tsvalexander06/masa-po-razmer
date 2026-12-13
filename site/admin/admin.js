@@ -107,8 +107,8 @@
     if(t.sink !== "left" && t.sink !== "right"){ t.sink = ""; return t; }
     // в админа удължението е до SINK_EXT_MAX (2000; клиентската форма — до 1200); от SINK_LEGS6_MIN нагоре може и 6 крака (средните — при мивката)
     t.sinkExt = Math.max(0, Math.min(SINK_EXT_MAX, Math.round(+t.sinkExt || 0))); if(t.sinkExtSide !== "left") t.sinkExtSide = "right";
-    const l6 = !!t.legs6 && t.sinkExt >= SINK_LEGS6_MIN;
-    return Object.assign(t, { L:PRICE.sinkL + t.sinkExt, D:PRICE.sinkD, splashOn:true, splashH:PRICE.sinkSplash, hemDir:"none", hem:0, midOn:false, legs6:l6, gn:false, rails:l6 && !!t.rails });
+    const l6 = !!t.legs6 && t.sinkExt >= SINK_LEGS6_MIN;   // с 6 крака долните плотове са само под удължението — там може и среден
+    return Object.assign(t, { L:PRICE.sinkL + t.sinkExt, D:PRICE.sinkD, splashOn:true, splashH:PRICE.sinkSplash, hemDir:"none", hem:0, midOn:l6 && !!t.midOn, legs6:l6, gn:false, rails:l6 && !!t.rails });
   }
   function normTable(t){
     const n = Object.assign({}, TABLE_DEFAULT);
@@ -574,7 +574,10 @@
     const lines = [["Лист 1.5 мм — " + g.nBlanks + " половинки " + rf(g.bw) + "×" + rf(g.bh), sh.sheets + " × лист " + sh.W + "×" + sh.H + " (по " + sh.per + " на лист, използване " + Math.round(sh.util * 100) + "%)", sh.cost],
                    ["Профил " + g.pr + "×" + g.pr, "6 крака × " + rf(g.legLen) + " = " + rf(tubeM) + " м × " + PRICE.tubeM.toFixed(2) + " €/м", tubeM * PRICE.tubeM],
                    ["Капачки на краката", "12 × " + PRICE.capEach.toFixed(2) + " € (отдолу и отгоре)", 12 * PRICE.capEach]];
+    // двете половинки на рафт се заваряват една за друга между средните крака: челата отпред и отзад (по канта) + прихватки 2 см през 10 см по фугата
+    const jCm = 2 * g.e / 10 + 2 * Math.ceil(Math.max(0, g.D - 2 * g.pr) / 100), nSh = g.tops.length;
     const labour = [["Заварки", joints + " шева × " + rf(wcm) + " см × " + PRICE.weldPerCm.toFixed(2) + " €", joints * wcm * PRICE.weldPerCm],
+                    ["Заварки — половинките една за друга", nSh + " рафта × " + rf(jCm) + " см × " + PRICE.weldPerCm.toFixed(2) + " €", nSh * jCm * PRICE.weldPerCm],
                     ["Огъвания", bends + " × " + PRICE.bend.toFixed(2) + " €", bends * PRICE.bend]];
     const mat = lines.reduce((a, l) => a + l[2], 0), lab = labour.reduce((a, l) => a + l[2], 0);
     return { g, sh, lines, labour, mat, lab, client:mat * (1 + PRICE.markupPct / 100) + lab, cost:mat + lab };
@@ -1261,7 +1264,7 @@
     const hc = card.querySelector(".hemctl"); if(hc) hc.hidden = !t.splashOn || isSink(t);
     { const sk = isSink(t), sm = card.querySelector(".sinkmore"); if(sm) sm.hidden = !sk;
       const sr = card.querySelector(".sinkrail"); if(sr) sr.style.display = sk && !t.baseOn ? "" : "none";   // мивка без долен плот — рамка долу   // мивка: дължина, дълбочина, борд — от модула
-      ["L","D","splashH","splashOn","midOn","legs6","gn"].forEach(k => { const f = card.querySelector('[data-k="' + k + '"]'); if(f){ if(sk && !(k === "legs6" && sinkExtOf(t) >= SINK_LEGS6_MIN && order.stage === "new")) f.disabled = true; else if(order.stage === "new" && !(k === "legs6" && !!t.gn && !isGnNarrow(t))) f.disabled = false; f.title = sk ? "При мивка се определя от модула и удължението" : f.title; } }); }
+      ["L","D","splashH","splashOn","midOn","legs6","gn"].forEach(k => { const f = card.querySelector('[data-k="' + k + '"]'); if(f){ if(sk && !((k === "legs6" && sinkExtOf(t) >= SINK_LEGS6_MIN || k === "midOn" && t.legs6) && order.stage === "new")) f.disabled = true; else if(order.stage === "new" && !(k === "legs6" && !!t.gn && !isGnNarrow(t))) f.disabled = false; f.title = sk ? "При мивка се определя от модула и удължението" : f.title; } }); }
     const g6 = tableGeo(t, S);
     const rc = card.querySelector('[data-k="rails"]'); if(rc){ rc.checked = !!t.rails || !!t.gn; rc.disabled = order.stage !== "new" || !!t.gn; rc.title = t.gn ? "При GN рамката долу е задължителна" : ""; }
     const rh = card.querySelector('.legs6ctl [data-k="railH"]'); if(rh) rh.placeholder = t.gn ? "150" : "100";
@@ -4914,7 +4917,7 @@
     return [
       { part:"Рафт — половинка", mat:"Лист инокс 1.5 мм", size:fmt(g.bw) + " × " + fmt(g.bh), qty:g.nBlanks,
         note:"Готов " + fmt(g.half) + " × " + g.D + " мм; кант " + g.e + " мм надолу + " + g.r + " мм навътре на 4-те страни. Изрези в ъглите: откъм крайния крак " + fmt(g.notchEnd) + " × " + fmt(g.notchEnd) +
-             " мм, откъм средния крак " + fmt(g.notchMid) + " × " + fmt(g.notchEnd) + " мм. По 2 на рафт — срещат се по средата на средния крак." },
+             " мм, откъм средния крак " + fmt(g.notchMid) + " × " + fmt(g.notchEnd) + " мм. По 2 на рафт — срещат се по средата на средния крак и се заваряват една за друга между средните крака (челата отпред и отзад + прихватки по фугата)." },
       { part:"Крак", mat:"Профил " + g.pr + "×" + g.pr, size:fmt(g.legLen), qty:6, note:"По чифт в краищата и по средата. Рафтовете — на " + g.tops.map(y => fmt(y)).join(", ") + " мм от пода (горната им страна)." },
       { part:"Капачки на краката", mat:"Окомплектовка", size:"—", qty:12, note:"Отдолу и отгоре." }
     ];

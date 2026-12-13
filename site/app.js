@@ -1635,7 +1635,10 @@
     const lines = [["Лист 1.5 мм — " + g.nBlanks + " половинки " + rf(g.bw) + "×" + rf(g.bh), sh.sheets + " × лист " + sh.W + "×" + sh.H + " (по " + sh.per + " на лист, използване " + Math.round(sh.util * 100) + "%)", sh.cost],
                    ["Профил " + g.pr + "×" + g.pr, "6 крака × " + rf(g.legLen) + " = " + rf(tubeM) + " м × " + PRICE.tubeM.toFixed(2) + " €/м", tubeM * PRICE.tubeM],
                    ["Капачки на краката", "12 × " + PRICE.capEach.toFixed(2) + " € (отдолу и отгоре)", 12 * PRICE.capEach]];
+    // двете половинки на рафт се заваряват една за друга между средните крака: челата отпред и отзад (по канта) + прихватки 2 см през 10 см по фугата
+    const jCm = 2 * g.e / 10 + 2 * Math.ceil(Math.max(0, g.D - 2 * g.pr) / 100), nSh = g.tops.length;
     const labour = [["Заварки", joints + " шева × " + rf(wcm) + " см × " + PRICE.weldPerCm.toFixed(2) + " €", joints * wcm * PRICE.weldPerCm],
+                    ["Заварки — половинките една за друга", nSh + " рафта × " + rf(jCm) + " см × " + PRICE.weldPerCm.toFixed(2) + " €", nSh * jCm * PRICE.weldPerCm],
                     ["Огъвания", bends + " × " + PRICE.bend.toFixed(2) + " €", bends * PRICE.bend]];
     const mat = lines.reduce((a, l) => a + l[2], 0), lab = labour.reduce((a, l) => a + l[2], 0);
     return { g, sh, lines, labour, mat, lab, client:mat * (1 + PRICE.markupPct / 100) + lab, cost:mat + lab };

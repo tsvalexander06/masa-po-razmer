@@ -116,7 +116,7 @@ function audit(arg){
   // ===== 2) ръчни маси в админа (всички опции) =====
   if(!only || only === 'tables'){
     const CFG = [ {}, { splashOn:'off' }, { splashOn:'off', legBack:70, L:895, D:690, H:600 }, { hemDir:'front' }, { hemDir:'none' }, { midOn:'on' }, { baseOn:'off' },
-      { frame:'on' }, { legs6:'on', L:1800 }, { legs6:'on', rails:'on', L:2000 }, { gn:'on', L:500 }, { gn:'on', L:1400 }, { sink:'left', sinkExt:500 }, { sink:'right', sinkExt:0 }, { sink:'left', sinkExt:1960, legs6:'on', shelfSide:'right', rails:'on' },
+      { frame:'on' }, { legs6:'on', L:1800 }, { legs6:'on', rails:'on', L:2000 }, { gn:'on', L:500 }, { gn:'on', L:1400 }, { sink:'left', sinkExt:500 }, { sink:'right', sinkExt:0 }, { sink:'left', sinkExt:1960, legs6:'on', shelfSide:'right', rails:'on', midOn:'on' },
       { qty:3, midOn:'on' }, { topEdge:40, topRet:20, baseEdge:30, baseRet:15 }, { L:2400, D:800 }, { L:400, D:400, H:500 }, { legFL:820 },
       ...[0, 1, 2, 3].map(() => ({ L:ri(500, 2200), D:ri(450, 900), H:ri(600, 1000), splashOn:rnd() < .5 ? 'on' : 'off', midOn:rnd() < .4 ? 'on' : 'off' })) ];
     for(const c of CFG){ const ctx = await b.newContext({ viewport:{ width:1100, height:1400 } }); const a = await adminPage(ctx);
