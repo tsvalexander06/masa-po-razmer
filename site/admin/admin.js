@@ -102,10 +102,13 @@
                           sink:"", sinkExt:0, sinkExtSide:"right",   // мивка: "left"/"right" = коритото; sinkExt — удължение (мм), sinkExtSide — от коя страна
                           hemDir:"", hem:0 };   // подгъвка на борда: wall/front/none; "" = стара поръчка (към стената, извън дълбочината)
   // мивка: модулът е готов (1200 × 700 с борд 100) — дължината = модул + удължение; без междинен плот, 6 крака и GN
+  const SINK_EXT_MAX = 2000, SINK_LEGS6_MIN = 600;
   function sinkFix(t){
     if(t.sink !== "left" && t.sink !== "right"){ t.sink = ""; return t; }
-    t.sinkExt = Math.max(0, Math.min(1200, Math.round(+t.sinkExt || 0))); if(t.sinkExtSide !== "left") t.sinkExtSide = "right";
-    return Object.assign(t, { L:PRICE.sinkL + t.sinkExt, D:PRICE.sinkD, splashOn:true, splashH:PRICE.sinkSplash, hemDir:"none", hem:0, midOn:false, legs6:false, gn:false, rails:false });
+    // в админа удължението е до SINK_EXT_MAX (2000; клиентската форма — до 1200); от SINK_LEGS6_MIN нагоре може и 6 крака (средните — при мивката)
+    t.sinkExt = Math.max(0, Math.min(SINK_EXT_MAX, Math.round(+t.sinkExt || 0))); if(t.sinkExtSide !== "left") t.sinkExtSide = "right";
+    const l6 = !!t.legs6 && t.sinkExt >= SINK_LEGS6_MIN;
+    return Object.assign(t, { L:PRICE.sinkL + t.sinkExt, D:PRICE.sinkD, splashOn:true, splashH:PRICE.sinkSplash, hemDir:"none", hem:0, midOn:false, legs6:l6, gn:false, rails:l6 && !!t.rails });
   }
   function normTable(t){
     const n = Object.assign({}, TABLE_DEFAULT);
@@ -814,13 +817,13 @@
     CB_KEYS.forEach(k => { if(r && r[k] !== undefined && r[k] !== null && r[k] !== "") n[k] = /^w_/.test(k) ? (r[k] === "no" ? "no" : "yes") : (+r[k] || 0); });
     if(r && r.shelves === 0) n.shelves = 0;
     n.qty = Math.max(1, Math.round(+(r && r.qty) || 1)); return n; }
-  const hasItems = d => !!d && ["tables","racks","cstands","shelvs","cabs"].some(k => Array.isArray(d[k]) && d[k].length);
+  const hasItems = d => !!d && ["tables","racks","cstands","shelvs","cabs","parts"].some(k => Array.isArray(d[k]) && d[k].length);
   function makeRecord(data, source){
     const d = data || {};
     const delivery = d.delivery ? normDelivery(d.delivery) : null;
     return { id:newId(), stage:"new", serial:null, addedAt:new Date().toISOString(),
       name:d.name || "", phone:d.phone || "", created:d.created || "", source:source || "", orderNo:d.orderNo || "",
-      promo:(promoOf(d.promo) || {}).code || "", priceFromPdf:d.price || null, tables:(d.tables && d.tables.length ? d.tables : (d.racks && d.racks.length) || (d.cstands && d.cstands.length) || (d.shelvs && d.shelvs.length) || (d.cabs && d.cabs.length) ? [] : [{ hemDir:"wall" }]).map(normTable), racks:(d.racks || []).map(normRack), cstands:(d.cstands || []).map(normCstand), shelvs:(d.shelvs || []).map(normShelv), cabs:(d.cabs || []).map(normCab),
+      promo:(promoOf(d.promo) || {}).code || "", priceFromPdf:d.price || null, tables:(d.tables && d.tables.length ? d.tables : (d.racks && d.racks.length) || (d.cstands && d.cstands.length) || (d.shelvs && d.shelvs.length) || (d.cabs && d.cabs.length) || (d.parts && d.parts.length) ? [] : [{ hemDir:"wall" }]).map(normTable), racks:(d.racks || []).map(normRack), cstands:(d.cstands || []).map(normCstand), shelvs:(d.shelvs || []).map(normShelv), cabs:(d.cabs || []).map(normCab), parts:(d.parts || []).map(normPart),
       hasDoc:false, docName:"", cut:null, clientPrice:null, cost:null, costMaterials:null, price:null, place:"", deliveryDate:"", delivery };
   }
   async function readOrderFile(file){
@@ -970,7 +973,7 @@
         '<label>Подгъвка <span class="u">(мм)</span><input type="number" min="0" step="1" data-k="hem" value="' + esc(+t.hem > 0 ? t.hem : "") + '"' + dis + '></label></span>' +
         '<span class="sinkctl"><label>Мивка (готов модул ' + PRICE.sinkL + ' × ' + PRICE.sinkD + ')<select data-k="sink"' + dis + '>' + [["","няма — обикновена маса"],["left","корито вляво"],["right","корито вдясно"]]
             .map(([v,l]) => '<option value="' + v + '"' + ((t.sink || "") === v ? " selected" : "") + '>' + l + '</option>').join("") + '</select></label>' +
-          '<span class="sinkmore"><label>Удължение <span class="u">(мм; 0 = без)</span><input type="number" min="0" max="1200" step="1" data-k="sinkExt" value="' + esc(+t.sinkExt || 0) + '"' + dis + '></label>' +
+          '<span class="sinkmore"><label>Удължение <span class="u">(мм; 0 = без)</span><input type="number" min="0" max="' + SINK_EXT_MAX + '" step="1" data-k="sinkExt" value="' + esc(+t.sinkExt || 0) + '"' + dis + '></label>' +
           '<label>Удължението е<select data-k="sinkExtSide"' + dis + '>' + [["right","отдясно"],["left","отляво"]]
             .map(([v,l]) => '<option value="' + v + '"' + ((t.sinkExtSide || "right") === v ? " selected" : "") + '>' + l + '</option>').join("") + '</select></label>' +
           '<label class="sinkrail">Рамка 30×30 долу от пода <span class="u">(мм; без долен плот)</span><input type="number" min="0" step="1" data-k="railH" value="' + esc(+t.railH > 0 ? t.railH : "") + '" placeholder="150"' + dis + '></label></span></span>' +
@@ -1258,7 +1261,7 @@
     const hc = card.querySelector(".hemctl"); if(hc) hc.hidden = !t.splashOn || isSink(t);
     { const sk = isSink(t), sm = card.querySelector(".sinkmore"); if(sm) sm.hidden = !sk;
       const sr = card.querySelector(".sinkrail"); if(sr) sr.style.display = sk && !t.baseOn ? "" : "none";   // мивка без долен плот — рамка долу   // мивка: дължина, дълбочина, борд — от модула
-      ["L","D","splashH","splashOn","midOn","legs6","gn"].forEach(k => { const f = card.querySelector('[data-k="' + k + '"]'); if(f){ if(sk) f.disabled = true; else if(order.stage === "new" && !(k === "legs6" && !!t.gn && !isGnNarrow(t))) f.disabled = false; f.title = sk ? "При мивка се определя от модула и удължението" : f.title; } }); }
+      ["L","D","splashH","splashOn","midOn","legs6","gn"].forEach(k => { const f = card.querySelector('[data-k="' + k + '"]'); if(f){ if(sk && !(k === "legs6" && sinkExtOf(t) >= SINK_LEGS6_MIN && order.stage === "new")) f.disabled = true; else if(order.stage === "new" && !(k === "legs6" && !!t.gn && !isGnNarrow(t))) f.disabled = false; f.title = sk ? "При мивка се определя от модула и удължението" : f.title; } }); }
     const g6 = tableGeo(t, S);
     const rc = card.querySelector('[data-k="rails"]'); if(rc){ rc.checked = !!t.rails || !!t.gn; rc.disabled = order.stage !== "new" || !!t.gn; rc.title = t.gn ? "При GN рамката долу е задължителна" : ""; }
     const rh = card.querySelector('.legs6ctl [data-k="railH"]'); if(rh) rh.placeholder = t.gn ? "150" : "100";
@@ -1676,7 +1679,7 @@
     { const want = t.splashOn ? +t.splashBack || 0 : +t.legBack || 0;
       if(!(+t.legSpan > 0) && want < g.minBack - 0.05 && (want > 0 || !t.splashOn))
         warns.push("Задните крака са преместени на " + fmt(g.minBack) + " мм от задния ръб (минимумът), вместо на " + want + " мм."); }
-    if(t.L > 2400) warns.push("Масата е по-дълга от 2,4 м (" + t.L + " мм) — такива маси не правим.");
+    if((isSink(t) ? sinkExtOf(t) : t.L) > 2400) warns.push("Масата е по-дълга от 2,4 м (" + t.L + " мм) — такива маси не правим.");   // мивка: плотът от нас е само удължението
     if(g.span < 100) warns.push("Разстоянието между предните и задните крака е само " + fmt(g.span) + " мм.");
     [["работния плот", g.rT], ["долната основа", t.baseOn ? g.rB : 0], ["междинния плот", t.midOn ? g.rM : 0]].forEach(([n, r]) => {
       if(r && (r < 12 || r > 30)) warns.push("Сгъвката навътре на " + n + " е " + r + " мм — извън 12–30 мм."); });
