@@ -2159,6 +2159,9 @@
     parts.forEach((r, i) => {
       const p = r.p, q = p.qty;
       if(r.first) hDraw += asmCard(r.asm, r.ai);
+      if(!r.asm) hDraw += '<div class="card tdraw"><h2>' + esc(r.tag + " · " + p.name) + (q > 1 ? ' — ' + q + ' бр. еднакви' : '') + '</h2><div class="printsum">' +
+        '<b>' + fmt(p.L) + ' × ' + fmt(p.W) + ' мм</b> · лист ' + p.th + ' мм · ' + (PART_EDGES.filter(([e]) => r.g.ch[e].segs.length).map(([e, name]) => name + ': ' + profileTxt(r.g.ch[e])).join(" · ") || "плосък") +
+        ' · брой: <b>' + q + '</b>' + kgSum(r.g.kg, q) + (p.notes.trim() ? '<br><b>Бележка:</b> ' + esc(p.notes) : '') + '</div><div class="rdy3d">' + partPrintSvg(p, r.g) + '</div></div>';
       h += '<div class="card"><h2>' + esc(r.tag + " · " + p.name) + (q > 1 ? ' — ' + q + ' бр.' : '') + '</h2><div class="printsum">' +
         '<b>дъно ' + fmt(p.L) + ' × ' + fmt(p.W) + ' мм</b> · лист ' + p.th + ' мм · брой: <b>' + q + '</b> · огъвания: ' + r.g.bends + ' · тегло ≈ ' + r.g.kg.toFixed(1) + ' кг/бр.' +
         (p.notes.trim() ? '<br><b>Бележка:</b> ' + esc(p.notes) : '') + '</div>' +
@@ -3594,6 +3597,31 @@
   };
   const v3 = { add:(a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]], mul:(a, k) => [a[0] * k, a[1] * k, a[2] * k],
     sub:(a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], cross:(a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]] };
+  // 3D на детайл за печата (част 1 — за сглобяване): без бутоните на Конструктора, с размерите на дъното и на всеки сегмент
+  function partPrintSvg(p, g){
+    const { faces } = partFaces(p, g), yaw = -0.55, pitch = 0.62;
+    const cx = p.L / 2, cy = p.W / 2, cyw = Math.cos(yaw), syw = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch);
+    const pr = q => { const x = q[0] - cx, y = q[1] - cy, z = q[2], x1 = x * cyw - y * syw, y1 = x * syw + y * cyw; return [x1, -(z * cp + y1 * sp), y1 * cp - z * sp]; };
+    const proj = faces.map(f => ({ f, P:f.pts.map(pr), H:(f.holes || []).map(h => h.map(pr)) }));
+    const all = proj.flatMap(q => q.P); if(!all.length) return "";
+    const minX = Math.min(...all.map(q => q[0])), maxX = Math.max(...all.map(q => q[0])), minY = Math.min(...all.map(q => q[1])), maxY = Math.max(...all.map(q => q[1]));
+    const VW = 720, VH = 380, pad = 60, k = Math.min((VW - 2 * pad) / Math.max(1, maxX - minX), (VH - 2 * pad) / Math.max(1, maxY - minY));
+    const ox = (VW - (maxX - minX) * k) / 2, oy = (VH - (maxY - minY) * k) / 2;
+    const sx = q => +(ox + (q[0] - minX) * k).toFixed(1), sy = q => +(oy + (q[1] - minY) * k).toFixed(1);
+    const Ld = [-0.35, -0.5, 0.8], ln = Math.hypot(...Ld);
+    const shade = pts => { const n = v3.cross(v3.sub(pts[1], pts[0]), v3.sub(pts[3], pts[0])), nl = Math.hypot(...n) || 1;
+      return "hsl(210,22%," + Math.round(64 + Math.abs((n[0] * Ld[0] + n[1] * Ld[1] + n[2] * Ld[2]) / nl / ln) * 26) + "%)"; };
+    proj.forEach(q => { q.depth = q.P.reduce((a, r) => a + r[2], 0) / q.P.length + (q.f.kind === "base" ? 0.01 : 0); });
+    proj.sort((a, b) => b.depth - a.depth);
+    let svg = proj.map(q => '<path d="M' + q.P.map(r => sx(r) + ',' + sy(r)).join(' L') + ' Z' + q.H.map(h => ' M' + h.map(r => sx(r) + ',' + sy(r)).join(' L') + ' Z').join('') +
+      '" fill-rule="evenodd" fill="' + shade(q.f.pts) + '" stroke="#334155" stroke-width="1.1" stroke-linejoin="round"/>').join("");
+    const lab = (pt, t, c) => { const q = pr(pt); return '<text x="' + sx(q) + '" y="' + sy(q) + '" text-anchor="middle" font-size="14" font-weight="700" fill="' + (c || "#1552c7") + '" style="paint-order:stroke;stroke:#fff;stroke-width:4px">' + esc(t) + '</text>'; };
+    svg += lab([p.L / 2, -0.4 * p.W, 0], "дължина " + fmt(p.L) + " мм") + lab([-0.17 * p.L, p.W / 2, 0], "дълбочина " + fmt(p.W) + " мм");
+    faces.filter(f => f.kind === "seg").forEach(f => { const c = v3.add(f.pts.reduce((a, q) => v3.add(a, q), [0, 0, 0]).map(v => v / 4), v3.mul(EDGE_FRAMES[f.edge].out, 0.05 * Math.max(p.L, p.W))), s = p.edges[f.edge][f.i];
+      svg += lab(c, fmt(s.len) + " " + PART_DIRS[s.dir].split(" ")[0], "#7c3aed"); });
+    return '<figure class="scheme"><svg viewBox="0 0 ' + VW + ' ' + VH + '" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system,Segoe UI,Roboto,Arial,sans-serif">' + svg +
+      '</svg><figcaption>' + esc(p.name) + ' — готов ' + fmt(p.L) + ' × ' + fmt(p.W) + ' мм (дъното), лист ' + p.th + ' мм; лилавите числа — бордовете (↑ нагоре, ↓ надолу)</figcaption></figure>';
+  }
   function partFaces(p, g){
     const faces = [], ends = {};
     faces.push({ kind:"base", pts:[[0, 0, 0], [p.L, 0, 0], [p.L, p.W, 0], [0, p.W, 0]],
