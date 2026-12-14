@@ -1076,11 +1076,33 @@
   // wa.me with our number opens OUR chat directly (the share menu only opens the contact list);
   // the text carries the order number, the PDF is attached by the customer
   const WA_SHOWN="+359 893 457 703";
-  function waLink(){ return "https://wa.me/"+COMPANY_WHATSAPP+"?text="+encodeURIComponent("Здравейте! Изпращам поръчка "+orderNumber()+" от konvektomat.store — PDF-ът е прикачен."); }
+  function waLink(url){ return "https://wa.me/"+COMPANY_WHATSAPP+"?text="+encodeURIComponent("Здравейте! Изпращам поръчка "+orderNumber()+" от konvektomat.store"+(url ? ".\nPDF: "+url : " — PDF-ът е прикачен.")); }
+  // качване на PDF-а в облака на админа (Supabase, кофа "inbox" — клиентът може само да качва, не и да чете);
+  // връща линка за съобщението (отваря се в админа след вход) или null — тогава остава старият начин
+  async function uploadOrder(file){
+    const C=window.MPR_CLOUD||{}; if(!C.url||!C.key) return null;
+    const rnd=Array.from(crypto.getRandomValues(new Uint8Array(6)),b=>b.toString(36).padStart(2,"0")).join("").slice(0,8);
+    const name="order-"+(orderNumber().replace(/[^0-9A-Za-z]+/g,"-").replace(/^-+|-+$/g,"")||"x")+"-"+rnd+".pdf";
+    const url=String(C.url).replace(/\/+$/,"")+"/storage/v1/object/inbox/"+name;
+    const send=h=>fetch(url,{method:"POST",headers:Object.assign({apikey:C.key,"Content-Type":"application/pdf","x-upsert":"false"},h),body:file});
+    try{
+      let r=await send({});
+      if(!r.ok && (r.status===400||r.status===401||r.status===403)) r=await send({Authorization:"Bearer "+C.key});   // по-стар (JWT) ключ
+      if(!r.ok) return null;
+    }catch(e){ return null; }
+    return new URL("admin/?inbox="+encodeURIComponent(name), location.href).href;
+  }
   function canShareFile(file){
     try{ return !!(navigator.share && navigator.canShare && navigator.canShare({files:[file]})); }catch(e){ return false; }
   }
   // step 2: a real link to our chat — a tap on a link is never blocked (window.open after the PDF is built is)
+  // качено в облака: един бутон — чатът с нас и готово съобщение с линка към PDF-а
+  function chatSent(url, file){
+    $("ok").innerHTML='<div class="wastep">✓ Поръчката е готова. Отворете чата и натиснете „Изпрати“ — съобщението с линка към PDF-а е попълнено.</div>'+
+      '<a class="btn btn-wa wago" href="'+esc(waLink(url))+'" target="_blank" rel="noopener">Отвори чата и изпрати<br><small>'+WA_SHOWN+'</small></a>'+
+      '<button class="washare" type="button" id="waSave">свали копие на PDF-а за себе си</button>';
+    $("waSave").addEventListener("click",()=>saveBlob(file,pdfName()));
+  }
   function chatStep(file){
     const share=canShareFile(file);
     $("ok").innerHTML='<div class="wastep">✓ PDF-ът е свален — <b>'+esc(file.name)+'</b><br>Стъпка 2: отворете чата с нас и прикачете файла (📎 → Документ).</div>'+
@@ -1106,7 +1128,10 @@
         file=new File([blob],pdfName(),{type:"application/pdf"});
         pdfCache={key,file};
       }
-      await saveBlob(file,pdfName());
+      $("ok").textContent="Изпращам поръчката...";
+      const url=await uploadOrder(file);
+      if(url){ chatSent(url,file); return; }
+      await saveBlob(file,pdfName());   // няма облак / не стана — PDF-ът се сваля и се прикачва ръчно
       chatStep(file);
     }catch(e){
       if(e&&e.name==="AbortError"){ $("ok").textContent=""; return; }

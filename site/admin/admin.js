@@ -846,18 +846,20 @@
     return { data:decodeOrderFromPdf(buf), doc:new Blob([buf], { type:"application/pdf" }) };
   }
   // one or more files → new orders in Разкрой; the first new one is opened
-  async function loadFiles(fileList){
+  async function loadFiles(fileList, opt){
+    opt = opt || {};   // opt.quiet: от сайта (облак) — без да сменя страницата; opt.source: откъде е дошла
     const files = Array.from(fileList || []).filter(Boolean);
     if(!files.length) return;
     const msgs = [], rank = { ok:0, warn:1, bad:2 };
-    let kind = "ok", first = null;
+    let kind = "ok", first = null, dupSeen = false;
     const flag = k => { if(rank[k] > rank[kind]) kind = k; };
     for(const file of files){
       try{
         const { data, doc } = await readOrderFile(file);
-        const rec = makeRecord(data, file.name);
+        const rec = makeRecord(data, opt.source || file.name);
         const dup = data ? findDuplicate(rec) : null;
         if(dup && dup.stage !== "archived"){
+          dupSeen = true;
           msgs.push("„" + file.name + "“ вече е заредена (" + STAGES[dup.stage] + (dup.serial ? ", " + orderSerial(dup.serial) : "") + ").");
           flag("warn");
           if(dup.stage === "new" && !first) first = dup;
@@ -878,6 +880,7 @@
       }
     }
     saveOrders();
+    if(opt.quiet){ renderLists(); setStatus("Поръчки от сайта: " + msgs.join(" "), kind); return first || dupSeen; }
     if(first){ SEL.work = first.id; TAB = first.noData ? "edit" : "print"; }
     showPage("work");
     setStatus(msgs.join(" "), kind);
@@ -3100,12 +3103,14 @@
       const changed = { orders:[], offcuts:false, kv:false };
       try{
         syncState("busy");
+        await pullInbox();   // първо — за да се качат още сега и PDF-ите на новите поръчки
         await uploadDocs();
         await processDocDeletes();
         const o = await syncCol("orders"); changed.orders = o.ids;
         changed.offcuts = (await syncCol("offcuts")).any;
         changed.kv = (await syncCol("kv")).any;
         await syncCounters();
+        showInboxWant();
         saveSyncMeta();
         syncState(dirtyCount() ? "pending" : "ok");
       }catch(e){
@@ -3118,6 +3123,33 @@
     })();
     return syncing;
   }
+  // поръчките, пратени от сайта по WhatsApp: PDF-ът е в кофа "inbox" → в „Разкрой“, после се трие от кофата
+  const INBOX_WANT = (() => { try{ return new URLSearchParams(location.search).get("inbox") || ""; }catch(e){ return ""; } })();
+  let inboxBad = new Set(), inboxOff = false;
+  async function pullInbox(){
+    if(inboxOff || !CLOUD.inboxList) return;
+    let names;
+    try{ names = await CLOUD.inboxList(); }
+    catch(e){ if(e && e.status && e.status !== 401){ inboxOff = true; console.warn("inbox:", e.message); return; } throw e; }   // кофата още не е създадена — не пречи на останалото
+    for(const name of names.filter(n => !inboxBad.has(n))){
+      const known = ORD.orders.find(o => o.docName === name);
+      if(!known){
+        const blob = await CLOUD.inboxDown(name); if(!blob){ inboxBad.add(name); continue; }
+        const rec = await loadFiles([new File([blob], name, { type:"application/pdf" })], { quiet:true, source:"сайт · WhatsApp" });
+        if(!rec){ inboxBad.add(name); continue; }   // не се прочете — остава в кофата (за проверка на ръка)
+      }
+      await CLOUD.inboxRemove([name]);
+    }
+  }
+  // линкът от съобщението (admin/?inbox=<файл>) — отваря тази поръчка, щом е в списъка
+  function showInboxWant(){
+    if(INBOX_WANT && !inboxShown){
+      const o = ORD.orders.find(x => x.docName === INBOX_WANT);
+      if(o){ inboxShown = true; try{ history.replaceState(null, "", location.pathname); }catch(e){}
+        if(o.stage === "new"){ SEL.work = o.id; TAB = "print"; showPage("work"); } }
+    }
+  }
+  let inboxShown = false;
   function cloudDirty(){
     if(!CLOUD || !cloudReady) return;
     syncState("pending");

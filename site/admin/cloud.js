@@ -122,6 +122,21 @@
     await req("/storage/v1/object/docs", { method:"DELETE", headers:{ "Content-Type":"application/json" }, body:JSON.stringify({ prefixes:ids.map(docKey) }) });
   }
 
+  /* ---------- поръчки от сайта (кофа "inbox"): клиентът качва PDF-а без вход, админът го взима и го трие ---------- */
+  async function inboxList(){
+    var r = await req("/storage/v1/object/list/inbox", { method:"POST", headers:{ "Content-Type":"application/json" },
+      body:JSON.stringify({ prefix:"", limit:100, offset:0, sortBy:{ column:"created_at", order:"asc" } }) });
+    return ((await readJson(r)) || []).filter(function(o){ return o && o.name && /\.pdf$/i.test(o.name); }).map(function(o){ return o.name; });
+  }
+  async function inboxDown(name){
+    try{ var r = await req("/storage/v1/object/authenticated/inbox/" + encodeURIComponent(name)); return await r.blob(); }
+    catch(e){ if(e.status === 400 || e.status === 404) return null; throw e; }
+  }
+  async function inboxRemove(names){
+    if(!names.length) return;
+    await req("/storage/v1/object/inbox", { method:"DELETE", headers:{ "Content-Type":"application/json" }, body:JSON.stringify({ prefixes:names }) });
+  }
+
   // a Supabase Edge Function (e.g. "econt"); answers JSON
   async function fn(name, body){
     var r;
@@ -139,6 +154,6 @@
     login:login, logout:logout, restore:restore, refresh:refresh,
     email:function(){ return sess ? sess.email : ""; }, loggedIn:function(){ return !!sess; },
     list:list, fetchRows:fetchRows, upsert:upsert, remove:remove, rpc:rpc, counters:counters,
-    docUp:docUp, docDown:docDown, docRemove:docRemove, fn:fn
+    docUp:docUp, docDown:docDown, docRemove:docRemove, fn:fn, inboxList:inboxList, inboxDown:inboxDown, inboxRemove:inboxRemove
   };
 })();
