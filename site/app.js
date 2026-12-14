@@ -1,4 +1,4 @@
-  const COMPANY_WHATSAPP = "359893457703";
+  const COMPANY_WHATSAPP = "359896874701";
   const $ = id => document.getElementById(id);
   const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const tables = [];
@@ -1075,7 +1075,7 @@
   let pdfCache=null; // the last PDF built, for this exact order
   // wa.me with our number opens OUR chat directly (the share menu only opens the contact list);
   // the text carries the order number, the PDF is attached by the customer
-  const WA_SHOWN="+359 893 457 703";
+  const WA_SHOWN="+359 896 874 701";
   function waLink(url){ return "https://wa.me/"+COMPANY_WHATSAPP+"?text="+encodeURIComponent("Здравейте! Изпращам поръчка "+orderNumber()+" от konvektomat.store"+(url ? ".\nПоръчката: "+url : " — PDF-ът е прикачен.")); }
   // качване на PDF-а в облака (Supabase, кофа "inbox": всеки може да качи нов файл и да го прочете по точното име, без списък);
   // връща линка за съобщението — страницата на поръчката (poruchka.html) — или null: тогава остава старият начин

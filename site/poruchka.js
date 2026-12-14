@@ -3,7 +3,7 @@
    Страниците на PDF-а са JPEG картинки (клиентската форма ги рисува така) — показват се направо. */
 (function(){
   const $ = id => document.getElementById(id);
-  const COMPANY_WHATSAPP = "359893457703";
+  const COMPANY_WHATSAPP = "359896874701";
   const C = window.MPR_CLOUD || {};
   const id = new URLSearchParams(location.search).get("id") || "";
   const fail = msg => { $("state").textContent = msg; $("state").className = "state bad"; };
