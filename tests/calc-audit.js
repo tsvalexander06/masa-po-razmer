@@ -96,7 +96,7 @@ function audit(arg){
     const keys = await a.locator('#rdyPick option').evaluateAll(os => os.map(o => o.value));
     const VAR = { rack:[{}, { W:600, D:450, n:8 }, { shape:'rect', H:260 }, { shape:'trap', top:250 }],
       cstand:[{}, { top:'frame' }, { sections:'1', side:'right', L:900 }, { L:1000, D:800, H:700, edge:40 }],
-      shelv:[{}, { L:1800, D:450, H:2000 }, { L:1200, D:600, H:1500, edge:25, ret:15 }, { L:2500, D:400 }, { legs:'2', L:1800, D:300, H:1850, bottom:1250, clear:270 }, { legs:'2', L:1200, D:400, H:1600 }],
+      shelv:[{}, { L:1800, D:450, H:2000 }, { L:1200, D:600, H:1500, edge:25, ret:15 }, { L:2500, D:400 }, { legs:'2', L:1800, D:300, H:1850, bottom:1250, clear:270 }, { legs:'2', L:1200, D:400, H:1600 }, { legs:'4', L:1800, D:300, H:1500, bottom:900, clear:270 }],
       cab:[{}, { w_left:'yes', w_right:'yes', shelves:2 }, { w_back:'no', shelves:0, L:1200, D:600, H:900 }, { w_front:'yes', w_left:'yes', w_right:'yes', feet:80, edge:40, ret:15, sEdge:25 }],
       hood:[{}, { L:2400, D:1100, H:600 }, { L:1200, D:900, H:450, ang:45 }, { th:'1.5', duct:315, fW:400, fH:400 }] };
     for(const k of keys){ for(const v of (VAR[k] || [{}]).concat([0, 1].map(() => ({ L:ri(700, 1800), D:ri(450, 800), H:ri(550, 1100) })))){
@@ -137,6 +137,11 @@ function audit(arg){
         const top = [...pv.querySelectorAll('figure.scheme.fold')].find(f => /^(Работен плот|Удължение)/.test(f.querySelector('figcaption').textContent));
         const frame = /рамка от профил/.test(pv.textContent);
         if(top && !frame && !/,20,10$/.test(top.dataset.chainD)) P.push('предният борд не е 30 + 20 + 10: ' + top.dataset.chainD);
+        // офертата за клиента: общото = „Цена за клиента“ (без промокод), без NaN
+        const of = document.querySelector('#offerView .oftab tfoot'), bar = (document.querySelector('#bottomBar') || {}).textContent || '';
+        const bm = bar.match(/Цена за клиента\s*([\d.]+) €/), om = of && of.textContent.match(/([\d.]+) €/);
+        if(!of) P.push('няма оферта за клиента'); else if(bm && om && bm[1] !== om[1]) P.push('офертата ' + om[1] + ' ≠ цената за клиента ' + bm[1]);
+        if(/NaN|undefined|Infinity/.test((document.querySelector('#offerView') || {}).textContent || '')) P.push('NaN в офертата');
         return P; }, c).catch(e => ['грешка: ' + e.message]);
       report('маса ' + JSON.stringify(c), (await a.evaluate(audit, { sel:'#printView', order:true }).then(p => p).catch(e => ['грешка: ' + e.message])).concat(extra));
       await ctx.close(); }

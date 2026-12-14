@@ -1557,11 +1557,11 @@
     const nn = Math.min(30, H - bottom >= clear + e ? Math.floor((H - bottom) / (clear + e)) + 1 : 1), pitch = nn > 1 ? (H - bottom) / (nn - 1) : 0, tops = [];
     for(let i = 0; i < nn; i++) tops.push(nn > 1 ? bottom + i * pitch : H);
     const gap = nn > 1 ? pitch - e : 0;   // светло между рафтовете
-    const legs2 = +p.legs === 2, nLegs = legs2 ? 2 : 6;
-    const half = legs2 ? L : L / 2, bw = half + 2 * f, bh = D + 2 * f, n2 = (legs2 ? 1 : 2) * tops.length;   // заготовка на половинка (при 2 крака — на цял рафт)
-    const legsX = legs2 ? [0, L - pr] : [0, (L - pr) / 2, L - pr], legsZ = legs2 ? [D - pr] : [0, D - pr];
-    return { L, D, H, pr, e, r, f, bottom, clear, gap, pitch, tops, n:tops.length, half, bw, bh, nBlanks:n2, legsX, legsZ, legLen:H, legs2, nLegs,
-             notchEnd:f + pr, notchMid:f + pr / 2, notchFront:f, ok:tops.length > 0 && D > (legs2 ? pr : 2 * pr) + 50 && half > (legs2 ? 2 * pr + 100 : 1.5 * pr + 50) };
+    const nLegs = +p.legs === 2 || +p.legs === 4 ? +p.legs : 6, legs2 = nLegs === 2, whole = nLegs < 6;   // 4 крака — в ъглите, рафтовете цели
+    const half = whole ? L : L / 2, bw = half + 2 * f, bh = D + 2 * f, n2 = (whole ? 1 : 2) * tops.length;   // заготовка на половинка (при 2 и 4 крака — на цял рафт)
+    const legsX = whole ? [0, L - pr] : [0, (L - pr) / 2, L - pr], legsZ = legs2 ? [D - pr] : [0, D - pr];
+    return { L, D, H, pr, e, r, f, bottom, clear, gap, pitch, tops, n:tops.length, half, bw, bh, nBlanks:n2, legsX, legsZ, legLen:H, legs2, whole, nLegs,
+             notchEnd:f + pr, notchMid:f + pr / 2, notchFront:f, ok:tops.length > 0 && D > (legs2 ? pr : 2 * pr) + 50 && half > (whole ? 2 * pr + 100 : 1.5 * pr + 50) };
   }
   // еднакви заготовки → най-изгодният нов лист: колко се събират на лист (в мрежа), колко листа, цена (над 2/3 от лист — цял, иначе по площ), използване
   function shelvSheets(bw, bh, count){
@@ -1580,7 +1580,7 @@
   // размер на стелажа без фира: половинката е цяла част от листа (по 2, 3… в мрежа), най-близо до искания
   function shelvBestSize(p){
     const g = shelvGeo(p), K = PRICE.kerf, out = [];
-    if(g.legs2) return null;   // надстройка: рафтовете са цели — размерът е по мястото
+    if(g.whole) return null;   // надстройка: рафтовете са цели — размерът е по мястото
     PRICE.sheets.forEach(([W0, H0]) => { const W = Math.max(W0, H0), Hs = Math.min(W0, H0);
       for(let a = 1; a <= 4; a++) for(let b = 1; b <= 4; b++){ const pw = Math.floor((W - (a - 1) * K) / a), ph = Math.floor((Hs - (b - 1) * K) / b);
         [[pw, ph], [ph, pw]].forEach(([x, y]) => { const L = Math.floor(2 * (x - 2 * g.f - 3) / 10) * 10, D = Math.floor((y - 2 * g.f - 3) / 10) * 10;   // 3 мм резерв
@@ -1635,11 +1635,11 @@
   function shelvParts(p){
     const g = shelvGeo(Object.assign({}, SHELV_STD, p || {})), sh = shelvSheets(g.bw, g.bh, g.nBlanks), tubeM = g.nLegs * g.legLen / 1000;
     const joints = (g.legs2 ? 2 : 4) * g.nBlanks, wcm = 2 * g.pr / 10, bends = 8 * g.nBlanks;   // половинка — заварена на 4 крака (цял рафт при 2 крака — на 2); 4 канта + 4 сгъвки
-    const lines = [["Лист 1.5 мм — " + g.nBlanks + (g.legs2 ? " рафта " : " половинки ") + rf(g.bw) + "×" + rf(g.bh), sh.sheets + " × лист " + sh.W + "×" + sh.H + " (по " + sh.per + " на лист, използване " + Math.round(sh.util * 100) + "%)", sh.cost],
+    const lines = [["Лист 1.5 мм — " + g.nBlanks + (g.whole ? " рафта " : " половинки ") + rf(g.bw) + "×" + rf(g.bh), sh.sheets + " × лист " + sh.W + "×" + sh.H + " (по " + sh.per + " на лист, използване " + Math.round(sh.util * 100) + "%)", sh.cost],
                    ["Профил " + g.pr + "×" + g.pr, g.nLegs + " крака × " + rf(g.legLen) + " = " + rf(tubeM) + " м × " + PRICE.tubeM.toFixed(2) + " €/м", tubeM * PRICE.tubeM],
                    ["Капачки на краката", 2 * g.nLegs + " × " + PRICE.capEach.toFixed(2) + " € (отдолу и отгоре)", 2 * g.nLegs * PRICE.capEach]];
     // двете половинки на рафт се заваряват една за друга между средните крака: челата отпред и отзад (по канта) + прихватки 2 см през 10 см по фугата
-    const jCm = g.legs2 ? 0 : 2 * g.e / 10 + 2 * Math.ceil(Math.max(0, g.D - 2 * g.pr) / 100), nSh = g.tops.length;
+    const jCm = g.whole ? 0 : 2 * g.e / 10 + 2 * Math.ceil(Math.max(0, g.D - 2 * g.pr) / 100), nSh = g.tops.length;
     const labour = [["Заварки", joints + " шева × " + rf(wcm) + " см × " + PRICE.weldPerCm.toFixed(2) + " €", joints * wcm * PRICE.weldPerCm],
                     ...(jCm ? [["Заварки — половинките една за друга", nSh + " рафта × " + rf(jCm) + " см × " + PRICE.weldPerCm.toFixed(2) + " €", nSh * jCm * PRICE.weldPerCm]] : []),
                     ["Огъвания", bends + " × " + PRICE.bend.toFixed(2) + " €", bends * PRICE.bend]];
