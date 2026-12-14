@@ -1073,22 +1073,20 @@
   // ASCII-only filename (the readable order number stays inside the PDF)
   function pdfName(){ const n=orderNumber().replace(/[^0-9A-Za-z]+/g,"-").replace(/^-+|-+$/g,""); return "poruchka-"+(n||"masi")+".pdf"; }
   let pdfCache=null; // the last PDF built, for this exact order
-  // open the WhatsApp chat only — the PDF carries the order, no text message
-  function waLink(){ return "https://wa.me/"+COMPANY_WHATSAPP; }
+  // wa.me with our number opens OUR chat directly (the share menu only opens the contact list);
+  // the text carries the order number, the PDF is attached by the customer
+  const WA_SHOWN="+359 893 457 703";
+  function waLink(){ return "https://wa.me/"+COMPANY_WHATSAPP+"?text="+encodeURIComponent("Здравейте! Изпращам поръчка "+orderNumber()+" от konvektomat.store — PDF-ът е прикачен."); }
   function canShareFile(file){
     try{ return !!(navigator.share && navigator.canShare && navigator.canShare({files:[file]})); }catch(e){ return false; }
   }
-  // phones: open the share menu with the PDF so the customer picks WhatsApp
-  async function sharePdf(file){
-    await navigator.share({files:[file], title:"Поръчка маси — konvektomat.store"});
-    $("ok").textContent="✓ Изберете WhatsApp и чата с нас в менюто за споделяне";
-  }
-  // computers (or where sharing files is blocked): save the PDF and open the WhatsApp chat
-  async function downloadAndOpenChat(file){
-    await saveBlob(file,pdfName());
-    const link=waLink();
-    $("ok").innerHTML='PDF-ът е свален — прикачете го в чата: <a href="'+link+'" target="_blank" rel="noopener">отвори WhatsApp ›</a>';
-    window.open(link,"_blank","noopener");
+  // step 2: a real link to our chat — a tap on a link is never blocked (window.open after the PDF is built is)
+  function chatStep(file){
+    const share=canShareFile(file);
+    $("ok").innerHTML='<div class="wastep">✓ PDF-ът е свален — <b>'+esc(file.name)+'</b><br>Стъпка 2: отворете чата с нас и прикачете файла (📎 → Документ).</div>'+
+      '<a class="btn btn-wa wago" href="'+esc(waLink())+'" target="_blank" rel="noopener">Отвори чата с нас в WhatsApp<br><small>'+WA_SHOWN+'</small></a>'+
+      (share?'<button class="washare" type="button" id="waShare">или изпратете файла директно — изберете WhatsApp и чата „'+WA_SHOWN+'“</button>':'');
+    if(share) $("waShare").addEventListener("click",async()=>{ try{ await navigator.share({files:[file], title:"Поръчка маси — konvektomat.store"}); }catch(e){} });
   }
   // невъзможна маса → нищо не се изпраща; показва се къде е проблемът
   function blockIfProblems(){
@@ -1101,28 +1099,15 @@
     renderAll(); if(blockIfProblems()) return;
     const key=$("spec").textContent;
     try{
-      // PDF already built for this exact order: share at once, while the tap still counts
-      if(pdfCache && pdfCache.key===key){
-        if(canShareFile(pdfCache.file)){
-          try{ await sharePdf(pdfCache.file); }
-          catch(e){ if(e&&e.name==="AbortError"){ $("ok").textContent=""; return; } await downloadAndOpenChat(pdfCache.file); }
-        }else{ await downloadAndOpenChat(pdfCache.file); }
-        return;
+      let file=pdfCache && pdfCache.key===key ? pdfCache.file : null;
+      if(!file){
+        $("ok").textContent="Подготвям PDF...";
+        const blob=await buildPdfBlob();
+        file=new File([blob],pdfName(),{type:"application/pdf"});
+        pdfCache={key,file};
       }
-      $("ok").textContent="Подготвям PDF...";
-      const blob=await buildPdfBlob();
-      const file=new File([blob],pdfName(),{type:"application/pdf"});
-      pdfCache={key,file};
-      if(canShareFile(file)){
-        try{ await sharePdf(file); }
-        catch(e){
-          if(e&&e.name==="AbortError"){ $("ok").textContent=""; return; }
-          // building took a moment and the browser wants a fresh tap
-          $("ok").textContent="PDF-ът е готов — натиснете бутона още веднъж, за да го изпратите.";
-        }
-        return;
-      }
-      await downloadAndOpenChat(file);
+      await saveBlob(file,pdfName());
+      chatStep(file);
     }catch(e){
       if(e&&e.name==="AbortError"){ $("ok").textContent=""; return; }
       $("ok").textContent=(e&&e.code==="declined")?"Свалянето е отказано.":"Грешка при подготовка на PDF.";
