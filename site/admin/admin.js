@@ -2274,7 +2274,7 @@
       if(g.rails && !t.baseOn) spec.push("Рамка от профил долу");
       if(+t.legBack >= 90 || +t.sideL > 0 || +t.sideR > 0) spec.push("Краката са навътре от ръба" + [["отзад", g.back], ["отляво", +t.sideL > 0 ? g.sideL : 0], ["отдясно", +t.sideR > 0 ? g.sideR : 0]].filter(x => x[1] >= 50).map(x => " " + x[0] + " " + fmt(x[1]) + " мм").join(","));
       const sum = one("tables", t), sinkPart = isSink(t) ? (+PRICE.sinkTop || 0) * q : 0;
-      if(sinkPart) spec.push("В цената: мивка (готов модул) " + eur2(sinkPart / q) + " + маса без мивката " + eur2((sum - sinkPart) / q) + (q > 1 ? " (на брой)" : ""));
+      if(sinkPart) spec.push("\u0001В цената: мивка (готов модул) " + eur2(sinkPart / q) + " + маса без мивката " + eur2((sum - sinkPart) / q) + (q > 1 ? " (на брой)" : ""));
       items.push({ name:isSink(t) ? "Маса с мивка" : g.gnAngle ? "Маса със стелаж за GN 1/1" : "Маса", size:t.L + " × " + t.D + " × " + t.H, qty:q, sum, sinkPart, spec, svg:table3dSvg(t) }); });
     (o.cabs || []).forEach((r, i, l) => { const g = cabGeo(r);
       items.push({ name:"Шкаф", size:g.L + " × " + g.D + " × " + g.H, qty:r.qty, sum:one("cabs", r), spec:["Инокс, долен рафт на " + r.baseH + " мм" + (+r.shelves ? ", средни рафтове: " + r.shelves : "")], svg:cabSvg(r) }); });
@@ -2293,24 +2293,26 @@
     items.forEach((it, i) => { it.kg = kgs[i] ? kgs[i].kg : 0; });
     return items;
   }
+  let OFFER_NP = false;   // офертата само като скици — без цените
   function renderOffer(o, per){
     const host = $("offerView"); if(!host) return;
     let items; try{ items = offerItems(o, per); }catch(e){ host.innerHTML = '<div class="card warnbox">Офертата не може да се направи: ' + esc(e.message) + '</div>'; return; }
     const total = items.reduce((a, x) => a + x.sum, 0), kg = items.reduce((a, x) => a + x.kg * x.qty, 0);
     const d = new Date(), date = String(d.getDate()).padStart(2, "0") + "." + String(d.getMonth() + 1).padStart(2, "0") + "." + d.getFullYear();
     const who = [o.name ? "Клиент: <b>" + esc(o.name) + "</b>" : "", o.phone ? "Телефон: " + esc(o.phone) : ""].filter(Boolean).join(" · ");
-    host.innerHTML = '<div class="card noprint"><button class="btn primary" type="button" id="offerPrint">🖨 Печат / запази като PDF</button> <span class="muted">Цените са без отстъпка (промокодът не се прилага).</span></div>' +
-      '<div class="offer"><div class="card ofhead"><div class="ofbrand">KONVEKTOMAT.STORE</div><div class="ofsub">Цветих 7 ООД · konvektomat.store · WhatsApp +359 893 457 703</div>' +
-      '<h2>Поръчка — изделия от инокс по размер</h2><div class="muted">Дата: ' + date + (who ? ' · ' + who : '') + '</div>' +
-      '<div class="tw"><table class="cut oftab"><thead><tr><th>№</th><th>Артикул</th><th>Размер (мм)</th><th>Бр.</th><th>Ед. цена</th><th>Сума</th></tr></thead><tbody>' +
-      items.map((it, i) => '<tr><td class="q">' + (i + 1) + '</td><td>' + esc(it.name) + (it.sinkPart ? '<br><span class="muted">маса ' + eur2((it.sum - it.sinkPart) / it.qty) + ' + мивка ' + eur2(it.sinkPart / it.qty) + '</span>' : '') + '</td><td class="size">' + esc(it.size) + '</td><td class="q">' + it.qty + '</td><td class="size">' + eur2(it.sum / it.qty) + '</td><td class="size"><b>' + eur2(it.sum) + '</b></td></tr>').join("") +
-      '</tbody><tfoot><tr><td colspan="5" style="text-align:right"><b>Общо</b></td><td class="size"><b>' + eur2(total) + '</b></td></tr></tfoot></table></div>' +
-      '<div class="muted" style="margin-top:6px">Тегло ≈ ' + kgR(kg) + ' кг · доставката се смята отделно · размерите са в мм (дължина × дълбочина × височина)</div></div>' +
+    host.innerHTML = '<div class="card noprint"><button class="btn primary" type="button" id="offerPrint">🖨 Печат / запази като PDF</button> <label class="chk" style="display:inline-flex;margin-left:12px"><input type="checkbox" id="offerNP"' + (OFFER_NP ? ' checked' : '') + '> Само скици — без цените</label> <span class="muted">Цените са без отстъпка (промокодът не се прилага).</span></div>' +
+      '<div class="offer' + (OFFER_NP ? ' noprice' : '') + '"><div class="card ofhead"><div class="ofbrand">KONVEKTOMAT.STORE</div><div class="ofsub">Цветих 7 ООД · konvektomat.store · WhatsApp +359 893 457 703</div>' +
+      '<h2>Поръчка — изделия от инокс по размер<span class="ofnp"> · скици</span></h2><div class="muted">Дата: ' + date + (who ? ' · ' + who : '') + '</div>' +
+      '<div class="tw"><table class="cut oftab"><thead><tr><th>№</th><th>Артикул</th><th>Размер (мм)</th><th>Бр.</th><th class="ofp">Ед. цена</th><th class="ofp">Сума</th></tr></thead><tbody>' +
+      items.map((it, i) => '<tr><td class="q">' + (i + 1) + '</td><td>' + esc(it.name) + (it.sinkPart ? '<br><span class="muted ofp">маса ' + eur2((it.sum - it.sinkPart) / it.qty) + ' + мивка ' + eur2(it.sinkPart / it.qty) + '</span>' : '') + '</td><td class="size">' + esc(it.size) + '</td><td class="q">' + it.qty + '</td><td class="size ofp">' + eur2(it.sum / it.qty) + '</td><td class="size ofp"><b>' + eur2(it.sum) + '</b></td></tr>').join("") +
+      '</tbody><tfoot class="ofp"><tr><td colspan="5" style="text-align:right"><b>Общо</b></td><td class="size"><b>' + eur2(total) + '</b></td></tr></tfoot></table></div>' +
+      '<div class="muted" style="margin-top:6px">Тегло ≈ ' + kgR(kg) + ' кг<span class="ofp"> · доставката се смята отделно</span> · размерите са в мм (дължина × дълбочина × височина)</div></div>' +
       items.map((it, i) => '<div class="card ofitem"><h2>' + (i + 1) + '. ' + esc(it.name) + ' — ' + esc(it.size) + ' мм' + (it.qty > 1 ? ' · ' + it.qty + ' бр.' : '') + '</h2>' +
-        '<div class="ofgrid"><div class="ofdraw">' + it.svg + '</div><div><ul class="ofspec">' + it.spec.map(x => '<li>' + esc(x) + '</li>').join("") + '<li>Тегло ≈ ' + kgR(it.kg) + ' кг' + (it.qty > 1 ? '/бр.' : '') + '</li></ul>' +
-        '<div class="ofprice">' + (it.qty > 1 ? it.qty + ' × ' + eur2(it.sum / it.qty) + ' = ' : '') + '<b>' + eur2(it.sum) + '</b>' +
+        '<div class="ofgrid"><div class="ofdraw">' + it.svg + '</div><div><ul class="ofspec">' + it.spec.map(x => x[0] === "\u0001" ? '<li class="ofp">' + esc(x.slice(1)) + '</li>' : '<li>' + esc(x) + '</li>').join("") + '<li>Тегло ≈ ' + kgR(it.kg) + ' кг' + (it.qty > 1 ? '/бр.' : '') + '</li></ul>' +
+        '<div class="ofprice ofp">' + (it.qty > 1 ? it.qty + ' × ' + eur2(it.sum / it.qty) + ' = ' : '') + '<b>' + eur2(it.sum) + '</b>' +
           (it.sinkPart ? '<div class="muted" style="font-size:14px">маса без мивката: <b>' + eur2(it.sum - it.sinkPart) + '</b> · мивка: ' + eur2(it.sinkPart) + '</div>' : '') + '</div></div></div></div>').join("") + '</div>';
     $("offerPrint").addEventListener("click", () => window.print());
+    $("offerNP").addEventListener("change", e => { OFFER_NP = e.target.checked; host.querySelector(".offer").classList.toggle("noprice", OFFER_NP); });
   }
   // the 3D drawing of a table as SVG text (the print view has no live <svg> per table)
   function table3dSvg(t){
