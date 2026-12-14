@@ -68,14 +68,15 @@ create policy docs_admin_insert on storage.objects for insert to authenticated w
 create policy docs_admin_update on storage.objects for update to authenticated using (bucket_id = 'docs' and public.is_admin());
 create policy docs_admin_delete on storage.objects for delete to authenticated using (bucket_id = 'docs' and public.is_admin());
 
--- 6. Поръчки от сайта по WhatsApp: частна кофа "inbox" — клиентът само качва PDF-а, админите го четат и трият.
+-- 6. Поръчки от сайта по WhatsApp: частна кофа "inbox" — клиентът качва PDF-а, линкът го показва (poruchka.html), админите го взимат.
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
-  values ('inbox', 'inbox', false, 10485760, array['application/pdf'])
-  on conflict (id) do update set public = false, file_size_limit = 10485760, allowed_mime_types = array['application/pdf'];
+  values ('inbox', 'inbox', true, 10485760, array['application/pdf'])
+  on conflict (id) do update set public = true, file_size_limit = 10485760, allowed_mime_types = array['application/pdf'];
 drop policy if exists inbox_anyone_insert on storage.objects;
 drop policy if exists inbox_admin_select on storage.objects;
 drop policy if exists inbox_admin_delete on storage.objects;
--- всеки (и без вход) може само да КАЧИ нов файл с име order-….pdf — не може да чете, да списва, да заменя или да трие
+-- кофата е „публична“: файл се чете само по точното му име (order-<номер>-<16 случайни знака>.pdf — линкът в съобщението);
+-- списък с файловете виждат само админите. Всеки (и без вход) може да КАЧИ нов файл — не може да заменя или да трие.
 create policy inbox_anyone_insert on storage.objects for insert to anon, authenticated
   with check (bucket_id = 'inbox' and name ~ '^order-[A-Za-z0-9-]{4,80}\.pdf$');
 -- само админите четат и трият

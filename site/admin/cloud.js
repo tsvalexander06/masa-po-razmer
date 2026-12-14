@@ -122,10 +122,10 @@
     await req("/storage/v1/object/docs", { method:"DELETE", headers:{ "Content-Type":"application/json" }, body:JSON.stringify({ prefixes:ids.map(docKey) }) });
   }
 
-  /* ---------- поръчки от сайта (кофа "inbox"): клиентът качва PDF-а без вход, админът го взима и го трие ---------- */
+  /* ---------- поръчки от сайта (кофа "inbox"): клиентът качва PDF-а без вход, админът го взима в „Разкрой“ ---------- */
   async function inboxList(){
     var r = await req("/storage/v1/object/list/inbox", { method:"POST", headers:{ "Content-Type":"application/json" },
-      body:JSON.stringify({ prefix:"", limit:100, offset:0, sortBy:{ column:"created_at", order:"asc" } }) });
+      body:JSON.stringify({ prefix:"", limit:100, offset:0, sortBy:{ column:"created_at", order:"desc" } }) });   // последните 100, най-новите първо
     return ((await readJson(r)) || []).filter(function(o){ return o && o.name && /\.pdf$/i.test(o.name); }).map(function(o){ return o.name; });
   }
   async function inboxDown(name){

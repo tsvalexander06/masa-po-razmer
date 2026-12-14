@@ -1076,12 +1076,12 @@
   // wa.me with our number opens OUR chat directly (the share menu only opens the contact list);
   // the text carries the order number, the PDF is attached by the customer
   const WA_SHOWN="+359 893 457 703";
-  function waLink(url){ return "https://wa.me/"+COMPANY_WHATSAPP+"?text="+encodeURIComponent("Здравейте! Изпращам поръчка "+orderNumber()+" от konvektomat.store"+(url ? ".\nPDF: "+url : " — PDF-ът е прикачен.")); }
-  // качване на PDF-а в облака на админа (Supabase, кофа "inbox" — клиентът може само да качва, не и да чете);
-  // връща линка за съобщението (отваря се в админа след вход) или null — тогава остава старият начин
+  function waLink(url){ return "https://wa.me/"+COMPANY_WHATSAPP+"?text="+encodeURIComponent("Здравейте! Изпращам поръчка "+orderNumber()+" от konvektomat.store"+(url ? ".\nПоръчката: "+url : " — PDF-ът е прикачен.")); }
+  // качване на PDF-а в облака (Supabase, кофа "inbox": всеки може да качи нов файл и да го прочете по точното име, без списък);
+  // връща линка за съобщението — страницата на поръчката (poruchka.html) — или null: тогава остава старият начин
   async function uploadOrder(file){
     const C=window.MPR_CLOUD||{}; if(!C.url||!C.key) return null;
-    const rnd=Array.from(crypto.getRandomValues(new Uint8Array(6)),b=>b.toString(36).padStart(2,"0")).join("").slice(0,8);
+    const rnd=Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>"abcdefghijkmnpqrstuvwxyz23456789"[b%32]).join("");   // 80 бита — линкът е „таен“
     const name="order-"+(orderNumber().replace(/[^0-9A-Za-z]+/g,"-").replace(/^-+|-+$/g,"")||"x")+"-"+rnd+".pdf";
     const url=String(C.url).replace(/\/+$/,"")+"/storage/v1/object/inbox/"+name;
     const send=h=>fetch(url,{method:"POST",headers:Object.assign({apikey:C.key,"Content-Type":"application/pdf","x-upsert":"false"},h),body:file});
@@ -1090,7 +1090,7 @@
       if(!r.ok && (r.status===400||r.status===401||r.status===403)) r=await send({Authorization:"Bearer "+C.key});   // по-стар (JWT) ключ
       if(!r.ok) return null;
     }catch(e){ return null; }
-    return new URL("admin/?inbox="+encodeURIComponent(name), location.href).href;
+    return new URL("poruchka.html?id="+encodeURIComponent(name), location.href).href;
   }
   function canShareFile(file){
     try{ return !!(navigator.share && navigator.canShare && navigator.canShare({files:[file]})); }catch(e){ return false; }

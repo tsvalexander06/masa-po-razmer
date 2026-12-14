@@ -3002,6 +3002,10 @@
   const saveOrdersLocal = () => { try{ localStorage.setItem(ORD_KEY, JSON.stringify(ORD)); }catch(e){} };
   const saveInvLocal = () => { try{ localStorage.setItem(INV_KEY, JSON.stringify(INV)); }catch(e){} };
   const saveSettingsLocal = () => { try{ localStorage.setItem(KEY, JSON.stringify(S)); }catch(e){} };
+  // поръчките от сайта, които вече са взети (виж pullInbox)
+  const INBOX_KEY = "mpr-inbox-done";
+  let INBOX_DONE = (() => { try{ const d = JSON.parse(localStorage.getItem(INBOX_KEY) || "null"); return d && Array.isArray(d.names) ? d : { names:[] }; }catch(e){ return { names:[] }; } })();
+  const saveInboxDone = () => { try{ localStorage.setItem(INBOX_KEY, JSON.stringify(INBOX_DONE)); }catch(e){} };
   const COLS = {
     orders:{ table:"orders", rows:() => ORD.orders.map(o => ({ id:o.id, data:o })),
       apply:(takes, drops) => {
@@ -3015,11 +3019,12 @@
           if(i >= 0) INV.items[i] = d; else INV.items.push(d); });
         if(drops.length) INV.items = INV.items.filter(o => !drops.includes(o.id));
         saveInvLocal(); } },
-    kv:{ table:"kv", rows:() => [{ id:"settings", data:S }, { id:"invDone", data:INV.done }, { id:"partsLib", data:LIB }],
+    kv:{ table:"kv", rows:() => [{ id:"settings", data:S }, { id:"invDone", data:INV.done }, { id:"partsLib", data:LIB }, { id:"inboxDone", data:INBOX_DONE }],
       apply:(takes) => {
         takes.forEach(r => {
           if(r.id === "settings"){ S = Object.assign({}, DEFAULTS, r.data || {}); if(migrateSettings(S)) setTimeout(saveSettings, 0); else saveSettingsLocal(); }
           if(r.id === "invDone"){ INV.done = r.data || {}; saveInvLocal(); }
+          if(r.id === "inboxDone"){ INBOX_DONE = r.data && Array.isArray(r.data.names) ? r.data : { names:[] }; saveInboxDone(); }
           if(r.id === "partsLib"){ LIB = { items:((r.data && r.data.items) || []).map(normPart), assemblies:((r.data && r.data.assemblies) || []).map(x => normAsm(x)) }; try{ localStorage.setItem(LIB_KEY, JSON.stringify(LIB)); }catch(e){} } }); } },
   };
   const rowData = (name, id) => { const r = COLS[name].rows().find(x => x.id === id); return r ? r.data : undefined; };
@@ -3103,13 +3108,14 @@
       const changed = { orders:[], offcuts:false, kv:false };
       try{
         syncState("busy");
-        await pullInbox();   // първо — за да се качат още сега и PDF-ите на новите поръчки
         await uploadDocs();
         await processDocDeletes();
         const o = await syncCol("orders"); changed.orders = o.ids;
         changed.offcuts = (await syncCol("offcuts")).any;
         changed.kv = (await syncCol("kv")).any;
         await syncCounters();
+        // след поръчките и kv — за да се знае кои вече са взети (и от друго устройство); новите се качват при следващия кръг
+        if(await pullInbox()) syncAgain = true;
         showInboxWant();
         saveSyncMeta();
         syncState(dirtyCount() ? "pending" : "ok");
@@ -3123,23 +3129,29 @@
     })();
     return syncing;
   }
-  // поръчките, пратени от сайта по WhatsApp: PDF-ът е в кофа "inbox" → в „Разкрой“, после се трие от кофата
+  // поръчките, пратени от сайта по WhatsApp: PDF-ът е в кофа "inbox" → в „Разкрой“. Файлът остава в кофата
+  // (линкът от съобщението — poruchka.html — го показва); взетите се помнят в INBOX_DONE (синхронизира се, kv "inboxDone")
   const INBOX_WANT = (() => { try{ return new URLSearchParams(location.search).get("inbox") || ""; }catch(e){ return ""; } })();
   let inboxBad = new Set(), inboxOff = false;
   async function pullInbox(){
-    if(inboxOff || !CLOUD.inboxList) return;
+    if(inboxOff || !CLOUD.inboxList) return false;
     let names;
     try{ names = await CLOUD.inboxList(); }
-    catch(e){ if(e && e.status && e.status !== 401){ inboxOff = true; console.warn("inbox:", e.message); return; } throw e; }   // кофата още не е създадена — не пречи на останалото
-    for(const name of names.filter(n => !inboxBad.has(n))){
-      const known = ORD.orders.find(o => o.docName === name);
-      if(!known){
+    catch(e){ if(e && e.status && e.status !== 401){ inboxOff = true; console.warn("inbox:", e.message); return false; } throw e; }   // кофата още не е създадена — не пречи на останалото
+    const done = new Set(INBOX_DONE.names); let got = 0;
+    for(const name of names.slice().reverse().filter(n => !done.has(n) && !inboxBad.has(n))){   // по-старите първо
+      if(!ORD.orders.some(o => o.docName === name)){
         const blob = await CLOUD.inboxDown(name); if(!blob){ inboxBad.add(name); continue; }
         const rec = await loadFiles([new File([blob], name, { type:"application/pdf" })], { quiet:true, source:"сайт · WhatsApp" });
-        if(!rec){ inboxBad.add(name); continue; }   // не се прочете — остава в кофата (за проверка на ръка)
+        if(!rec){ inboxBad.add(name); continue; }   // не се прочете — не се маркира (за проверка на ръка)
+        got++;
       }
-      await CLOUD.inboxRemove([name]);
+      done.add(name);
     }
+    // помнят се само файловете, които още са в списъка (последните 100) — списъкът не расте безкрай
+    const keep = names.filter(n => done.has(n));
+    if(keep.join() !== INBOX_DONE.names.join()){ INBOX_DONE = { names:keep }; saveInboxDone(); got++; }
+    return got > 0;
   }
   // линкът от съобщението (admin/?inbox=<файл>) — отваря тази поръчка, щом е в списъка
   function showInboxWant(){
