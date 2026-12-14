@@ -96,7 +96,7 @@ function audit(arg){
     const keys = await a.locator('#rdyPick option').evaluateAll(os => os.map(o => o.value));
     const VAR = { rack:[{}, { W:600, D:450, n:8 }, { shape:'rect', H:260 }, { shape:'trap', top:250 }],
       cstand:[{}, { top:'frame' }, { sections:'1', side:'right', L:900 }, { L:1000, D:800, H:700, edge:40 }],
-      shelv:[{}, { L:1800, D:450, H:2000 }, { L:1200, D:600, H:1500, edge:25, ret:15 }, { L:2500, D:400 }],
+      shelv:[{}, { L:1800, D:450, H:2000 }, { L:1200, D:600, H:1500, edge:25, ret:15 }, { L:2500, D:400 }, { legs:'2', L:1800, D:300, H:1850, bottom:1250, clear:270 }, { legs:'2', L:1200, D:400, H:1600 }],
       cab:[{}, { w_left:'yes', w_right:'yes', shelves:2 }, { w_back:'no', shelves:0, L:1200, D:600, H:900 }, { w_front:'yes', w_left:'yes', w_right:'yes', feet:80, edge:40, ret:15, sEdge:25 }],
       hood:[{}, { L:2400, D:1100, H:600 }, { L:1200, D:900, H:450, ang:45 }, { th:'1.5', duct:315, fW:400, fH:400 }] };
     for(const k of keys){ for(const v of (VAR[k] || [{}]).concat([0, 1].map(() => ({ L:ri(700, 1800), D:ri(450, 800), H:ri(550, 1100) })))){
@@ -117,7 +117,7 @@ function audit(arg){
   if(!only || only === 'tables'){
     const CFG = [ {}, { splashOn:'off' }, { splashOn:'off', legBack:70, L:895, D:690, H:600 }, { hemDir:'front' }, { hemDir:'none' }, { midOn:'on' }, { baseOn:'off' },
       { frame:'on' }, { legs6:'on', L:1800 }, { legs6:'on', rails:'on', L:2000 }, { gn:'on', L:500 }, { gn:'on', L:1400 }, { sink:'left', sinkExt:500 }, { sink:'right', sinkExt:0 }, { sink:'left', sinkExt:1960, legs6:'on', shelfSide:'right', rails:'on', midOn:'on' },
-      { qty:3, midOn:'on' }, { topEdge:40, topRet:20, baseEdge:30, baseRet:15 }, { L:2400, D:800 }, { L:400, D:400, H:500 }, { legFL:820 },
+      { qty:3, midOn:'on' }, { L:330, D:840, splashOn:'off', legBack:100, midOn:'on', midH:530 }, { L:420, D:810, gn:'on', baseOn:'off', splashOn:'off', legBack:100 }, { topEdge:40, topRet:20, baseEdge:30, baseRet:15 }, { L:2400, D:800 }, { L:400, D:400, H:500 }, { legFL:820 },
       ...[0, 1, 2, 3].map(() => ({ L:ri(500, 2200), D:ri(450, 900), H:ri(600, 1000), splashOn:rnd() < .5 ? 'on' : 'off', midOn:rnd() < .4 ? 'on' : 'off' })) ];
     for(const c of CFG){ const ctx = await b.newContext({ viewport:{ width:1100, height:1400 } }); const a = await adminPage(ctx);
       await a.click('#manual'); await a.waitForTimeout(300);
