@@ -2203,24 +2203,24 @@
     per.forEach((r, i) => {
       const t = o.tables[i], q = t.qty;
       const tv = tableViews(t, true);
+      // кратко: само ключовите размери (от ръба на плота до външната страна на краката; височините — от пода)
+      const g0 = r.geo, mm = v => fmt(v) + ' мм', kv = (k, v) => '<div><span>' + k + '</span><b>' + v + '</b></div>';
       hDraw += '<div class="card tdraw"><h2>Маса ' + (i + 1) + (q > 1 ? ' — ' + q + ' бр. еднакви' : '') + '</h2><div class="printsum">' +
         '<b>' + t.L + ' × ' + t.D + ' × ' + t.H + ' мм</b> · брой: <b>' + q + '</b> · тегло: <b>≈ ' + kgR(tableKgOf(t, r)) + ' кг</b>' + (q > 1 ? '/бр.' : '') +
-        ' · борд: ' + (t.splashOn ? t.splashH + ' мм' + (r.geo.hem ? ' + подгъвка ' + r.geo.hem + ' мм ' + (r.geo.hemDir === 'front' ? 'напред' : 'към стената') +
-          (r.geo.hemIn ? ' (в дълбочината; плот ' + fmt(r.geo.Dp) + ' мм)' : r.geo.hemDir === 'legacy' ? ' (извън дълбочината — стара поръчка)' : '') : '') : 'НЕ') +
-        ' · задни крака от задния ръб: ' + fmt(r.geo.back) + ' мм' +
-        (r.geo.frame ? ' · <b>рамка от профил, плотовете — тави отгоре</b>' : '') +
-        ' · челно лице / сгъвка: плот ' + r.geo.eT + ' / ' + r.geo.rT + (r.geo.hS ? ' / ' + r.geo.hS : '') + ' мм' + (r.geo.hF && (r.geo.hF !== r.geo.hS || r.geo.rF !== r.geo.rT) ? ' (отпред ' + r.geo.rF + ' + подгъвка ' + r.geo.hF + ' мм)' : '') + (t.baseOn ? ', основа ' + r.geo.eB + ' / ' + r.geo.rB + (r.geo.hB ? ' / ' + r.geo.hB : '') + ' мм' : '') +
-          (t.midOn ? ', междинен ' + r.geo.eM + ' / ' + r.geo.rM + (r.geo.hM ? ' / ' + r.geo.hM : '') + ' мм' : '') +
-          (r.geo.omegas.length ? ' · <b>омеги</b>: ' + r.geo.omegas.map(x => x.qty + ' под ' + ({ top:'работния плот', base:'основата', mid:'междинния' })[x.lvl]).join(', ') : '') +
-        ' · крака: предни–задни ' + fmt(r.geo.span) + ' мм (външно), от ръба отляво ' + fmt(r.geo.sideL) + ' / отдясно ' + fmt(r.geo.sideR) + ' мм' +
-          LEG_KEYS.map((k, j) => +t[k] > 0 ? ', ' + LEG_NAMES[j] + ' ' + fmt(r.geo.legs[j]) + ' мм' : '').join('') +
-          (r.geo.legs6 ? ' · <b>6 крака</b>: средните на ' + fmt(r.geo.shL) + ' мм от ' + (r.geo.right ? 'десните' : 'левите') + ' (външно)' +
-            (r.geo.rails ? ', профили в празната част на ' + fmt(r.geo.railH) + ' мм от пода' : '') +
-            '' : '') +
-          (r.geo.gnAngle ? ' · <b>стелаж за GN 1/1</b>: ' + r.geo.gnLevels + ' нива през ' + r.geo.gnPitch + ' мм' + (r.geo.gnPosts.length ? ' (със стойки)' : ' (между краката)') : '') +
-        ' · долна основа: ' + (t.baseOn ? t.baseH + ' мм от пода' + (r.geo.legs6 ? ', в ' + (r.geo.right ? 'дясната' : 'лявата') + ' част' : '') : 'НЕ') +
-        ' · втори междинен плот: ' + (t.midOn ? (+t.midH > 0 ? '' : '≈ ') + mid2H(t) + ' мм от пода' : 'НЕ') +
-        (t.notes.trim() ? '<br><b>Бележка:</b> ' + esc(t.notes) : '') + '</div>' +
+        (g0.frame ? ' · <b>рамка от профил</b>' : '') + '</div>' +
+        '<div class="tkeys">' +
+          kv('Задни крака от ръба', mm(g0.back)) +
+          kv('Предни крака от ръба', mm(g0.front)) +
+          kv('Крака отстрани от ръба', Math.abs(g0.sideL - g0.sideR) < 0.05 ? mm(g0.sideL) : 'ляво ' + fmt(g0.sideL) + ' / дясно ' + mm(g0.sideR)) +
+          (t.baseOn ? kv('Долен плот от пода', mm(t.baseH)) : '') +
+          (t.midOn ? kv('Втори плот от пода', (+t.midH > 0 ? '' : '≈ ') + mm(mid2H(t))) : '') +
+          (t.splashOn ? kv('Борд', t.splashH + ' мм' + (g0.hem ? ' + ' + g0.hem + ' подгъвка' : '')) : '') +
+          (g0.legs6 ? kv('Средни крака от ' + (g0.right ? 'десните' : 'левите'), mm(g0.shL)) : '') +
+          (g0.rails ? kv('Профили от пода', mm(g0.railH)) : '') +
+          (g0.gnAngle ? kv('GN 1/1', g0.gnLevels + ' нива през ' + g0.gnPitch + ' мм') : '') +
+          LEG_KEYS.map((k, j) => +t[k] > 0 ? kv('Крак ' + LEG_NAMES[j], mm(g0.legs[j])) : '').join('') +
+        '</div>' +
+        (t.notes.trim() ? '<div class="tnote"><b>Бележка:</b> ' + esc(t.notes) + '</div>' : '') +
         r.warns.map(w => '<div class="warnbox">⚠ ' + esc(w) + '</div>').join("") +
         '<div class="drawgrid"><div class="draw3d">' + table3dSvg(t) + '</div><div class="dside">' + tv.side + '</div></div>' +
         '<div class="dfront">' + tv.front + '</div></div>';
