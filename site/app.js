@@ -398,7 +398,7 @@
       baseOn:q('.f-baseOn').checked, baseH,
       midOn:q('.f-midOn').checked, mid2H,
       notes:q('.f-notes').value.trim(),
-      legProfile:30, frame:false,   // рамка: само от админа (и винаги при 6 крака — виж isFrame)
+      legProfile:30, frame:false,   // рамка: само от админа (стандартът е с омеги — виж isFrame)
       legs6:q('.f-legs6').checked, shelfSide:q('.f-shelfSide').value === "right" ? "right" : "left", bayL:0,
       rails:q('.f-legs6').checked && q('.f-rails').checked, railH:0,
       gn:q('.f-gn').checked, gnLevels:0, gnPitch:0, gnSide:q('.f-gnSide').value === "right" ? "right" : "left"
@@ -450,7 +450,7 @@
     if(!v.advOn) return "";
     const g = tableGeo(v, PRICE);
     let s = "Челно лице: работен плот "+g.eT+" мм"+(v.baseOn?", долен плот "+g.eB+" мм":"")+(v.midOn?", втори междинен плот "+g.eM+" мм":"")+"\n";
-    s += "Сгъвка навътре: работен плот "+g.rT+" мм"+(g.hF?" (отпред "+g.rF+" мм + подгъвка "+g.hF+" мм)":"")+(v.baseOn?", долен плот "+g.rB+" мм":"")+(v.midOn?", втори междинен плот "+g.rM+" мм":"")+"\n";
+    s += "Сгъвка навътре: работен плот "+g.rT+" мм"+(g.hS?" + подгъвка "+g.hS+" мм":"")+(g.hF&&(g.rF!==g.rT||g.hF!==g.hS)?" (отпред "+g.rF+" мм + подгъвка "+g.hF+" мм)":"")+(v.baseOn?", долен плот "+g.rB+" мм"+(g.hB?" + "+g.hB+" мм":""):"")+(v.midOn?", втори междинен плот "+g.rM+" мм"+(g.hM?" + "+g.hM+" мм":""):"")+"\n";
     if(v.legSpan) s += "Разстояние между предните и задните крака (външно): "+v.legSpan+" мм\n";
     if(v.sideL || v.sideR) s += "Краката от ръба: отляво "+g.sideL+" мм, отдясно "+g.sideR+" мм (външно)\n";
     const legs = LEG_KEYS.map((k,i) => v[k] ? LEG_NAMES[i]+" "+v[k]+" мм" : "").filter(Boolean);
@@ -472,16 +472,22 @@
        (shelfSide), дълги bayL = външно от крайните до средните крака (0 = средните крака са по средата);
        профили (rails) в празната част: отзад между средния и крайния заден крак + отстрани между предния и задния
        крак (при средните и при крайните) — отпред е отворено; railH = от пода до долния ръб на профилите;
-     - рамка (frame): цялата конструкция е рамка от профил (царги между краката под работния плот и под всеки
+     - СТАНДАРТ (от 12.2026, при всяка дължина): без рамка — плотът е огънат от всички страни: челна дъска 30 надолу,
+       20 навътре и подгъвка 10 нагоре (отзад — същото, или бордът); под него — омеги (П-профил: развивка D.omegaW = 190,
+       огъната 20 · 30 · 90 · 30 · 20) по дължината, колкото е светлото между сгъвките (дължина − 2 × сгъвката);
+       омегите са 2 при дълбочина над 500 мм, иначе 1, разпределени между предните и задните крака.
+       Долните плотове — същият профил (кант, сгъвка, подгъвка) и същият брой омеги.
+     - рамка (frame, само по избор в админа — стари поръчки): цялата конструкция е рамка от профил (царги между краката под работния плот и под всеки
        долен плот), а плотовете се захлупват отгоре като тави — само челна дъска надолу, БЕЗ сгъвка навътре;
        краката са на D.frameGap от ръба (рамката влиза в тавата), огъването е едно на страна → половината от
        намалението на заготовката (topCut/shelfCut). */
   const LEG_KEYS = ["legFL","legFR","legBL","legBR"];
-  // рамка от профил: избрана в админа, или винаги при маса с 6 крака
+  // рамка от профил: само ако е избрана в админа (стандартът вече е без рамка — с омеги, при всяка дължина и при 6 крака)
   // GN 1/1: направо между два крака само при тясна маса (до ≈ 585 мм); иначе масата е с 6 крака — стелажът е в празната част
   const isGnNarrow = t => !!(t && t.gn) && ((+t.L || 0) - 2 * (+t.legProfile || 30) - 345) < 180;
   const has6 = t => !!(t && (t.legs6 || (t.gn && !isGnNarrow(t))));
-  const isFrame = t => !!(t && (t.frame || has6(t) || (+t.L || 0) > 1500));   // рамка: избрана, при 6 крака, или маса над 1500 мм
+  const isFrame = t => !!(t && t.frame);   // рамка: само избрана в админа
+  const omegaCount = t => (+(t && t.D) || 0) > 500 ? 2 : 1;   // омеги под всеки плот: 2 при дълбочина над 500 мм, иначе 1
   // мивка: готов горен модул (купува се) + удължение (масичка), заварено отстрани; краката и долният плот — наши, общи за двете
   const isSink = t => !!t && (t.sink === "left" || t.sink === "right");
   const sinkExtOf = t => isSink(t) ? Math.max(0, Math.round(+t.sinkExt || 0)) : 0;
@@ -494,6 +500,8 @@
     const frame = isFrame(t), fg = +D.frameGap || 2;
     const sf = frame && !t.noShelfFrame;   // noShelfFrame (админ): рамка само под работния плот — долните плотове са със сгъвка навътре, заварени за краката
     const rT = frame ? 0 : num(t.topRet) || D.topReturn, rB = sf ? 0 : num(t.baseRet) || D.shelfReturn, rM = sf ? 0 : num(t.midRet) || D.shelfReturn;
+    // подгъвка нагоре след сгъвката: работният плот отстрани и отзад (отпред — hF), долните плотове от 4-те страни
+    const hS = rT ? num(D.topHem) : 0, hB = rB ? num(D.shelfHem) : 0, hM = rM ? num(D.shelfHem) : 0;
     const hemDir = t.splashOn ? (t.hemDir === "wall" || t.hemDir === "front" || t.hemDir === "none" ? t.hemDir : "legacy") : "none";
     const hem = hemDir === "none" ? 0 : (num(t.hem) || +D.splashHem || 0);
     const hemIn = hemDir === "wall" ? hem : 0;           // влиза в общата дълбочина
@@ -570,7 +578,12 @@
         frameRails.push({ lvl, dir:"x", x:shX + prof, len:Math.max(0, shL - 2 * prof), qty:2 });
         [shX, shX + shL - prof].forEach(x => frameRails.push({ lvl, dir:"y", x, len:dd, qty:1 })); });
     }
-    return { frame, shelfFrame:sf, frameRails, shPad:sf ? fg : 0, frameLen:frameRails.reduce((a, r) => a + r.len * r.qty, 0), frameJoints:frameRails.reduce((a, r) => a + 2 * r.qty, 0),
+    // омеги (П-профил) под работния плот и под долните плотове — по дължината, между сгъвките; не при рамка (там са царгите)
+    const omN = omegaCount(t), omZ = [], omegas = [], topLen = isSink(t) ? sinkExtOf(t) : L;
+    for(let k = 1; k <= omN; k++) omZ.push(Math.round((front + span * k / (omN + 1)) * 10) / 10);   // средата на омегата, от предния ръб
+    if(!frame && topLen > 0) omegas.push({ lvl:"top", len:Math.max(0, topLen - 2 * rT), qty:omN });
+    [["base", t.baseOn, rB], ["mid", t.midOn, rM]].forEach(([lvl, on, r]) => { if(on && !sf && shL > 0) omegas.push({ lvl, len:Math.max(0, shL - 2 * r), qty:omN }); });
+    return { frame, shelfFrame:sf, frameRails, shPad:sf ? fg : 0, hS, hB, hM, omN, omZ, omegas, omW:+D.omegaW || 190, frameLen:frameRails.reduce((a, r) => a + r.len * r.qty, 0), frameJoints:frameRails.reduce((a, r) => a + 2 * r.qty, 0),
              eT, eB, eM, rT, rB, rM, rF, hF, hemDir, hem, hemIn, Dp, front, side, sideL, sideR, sideStd, back, minBack, span, shL, shD:span, shX, full, legAuto, legs,
              legs6, right, midX, bayAuto, nLegs:legs6 ? 6 : 4, prof,
              rails, railH, railFront, railX0, railX1, railLen:railSegs.reduce((a, v) => a + v, 0) * (railFront ? 2 : 1), railSegs, railD:rails ? Math.max(0, span - 2 * prof) : 0, railXs,
@@ -1217,26 +1230,30 @@
     tube40M: 54/6,      // € за метър профил 40×40 (прът 6 м ≈ 54 € — приета, докато нямаме реалната цена) — стойката за конвектомат с пера
     rack10M: 24/6, rack2010M: 32/6,   // € за метър профил 10×10 и 20×10 (прът 6 м = 24 € / 32 €) — стойката за тави
     markupPct: 120,     // надценка % върху целия труд и материалите (клиентска цена = себестойност × 2.2)
-    topEdge:30, topReturn:12, topFrontRet:20, topFrontHem:10, shelfEdge:20, shelfReturn:12, topCut:8, shelfCut:16, stretch:2, splashHem:20, legInset:30, shelfGap:15, shelfGapW:25, thickness:1.5, frameGap:2
+    topEdge:30, topReturn:20, topHem:10, topFrontRet:20, topFrontHem:10, shelfEdge:30, shelfReturn:20, shelfHem:10, topCut:8, shelfCut:16, stretch:2, splashHem:20, legInset:30, shelfGap:23, shelfGapW:46, thickness:1.5, frameGap:2,
+    omegaW:190, omegaBends:4, weldOmegaCm:8   // омега: развивка 190 мм (20 · 30 · 90 · 30 · 20), 4 огъвания, заварка 4 точки × 2 см
   };
   // заварки в см: всеки шев на тръба 30×30 (крак, царга, профил) × 12 см + краищата на винкелите за GN × 4 см
   const pWeldCm = t => { const g=tableGeo(t,PRICE);
     const joints=(isFrame(t) ? g.frameJoints + (g.shelfFrame ? 0 : 4*((t.baseOn?1:0) + (t.midOn?1:0))) : 4*((has6(t)?1.5:1) + (t.baseOn?1:0) + (t.midOn?1:0))) + g.railJoints;   // рамка само горе: долните плотове — по 4 шева за краката   // без рамка: 4 шева на плот (6 крака — 6)
     return joints*PRICE.weldTubeCm + (g.gnAngle ? g.gnLevels*4*PRICE.weldAngleCm : 0)   // GN: 2 винкела × 2 края на ниво
+      + g.omegas.reduce((a,o)=>a+o.qty,0)*PRICE.weldOmegaCm   // омегите — точково към плота
       + (sinkExtOf(t) ? (+t.D||0)/10 + 2*(+t.splashH||0)/10 : 0); };   // удължение към мивката: по плота (дълбочината) + борда отпред и отзад
-  const pBends  = t => { const fr=isFrame(t), g=tableGeo(t,PRICE), sp=t.splashOn?(g.hem>0?2:1):(fr?1:2);   // тави: по 1 огъване на страна
-    const top=(fr?3:6)+(g.hF>0?1:0)+sp;   // отпред: + подгъвката   // мивка без удължение: плотът е готов — без огъвания
-    return (isSink(t) && !sinkExtOf(t) ? 0 : top) + (g.shelfFrame?4:8)*((t.baseOn?1:0)+(t.midOn?1:0)); };
+  const pBends  = t => { const fr=isFrame(t), g=tableGeo(t,PRICE), hs=g.hS>0?1:0, sp=t.splashOn?(g.hem>0?2:1):(fr?1:2+hs);   // тави: по 1 огъване на страна
+    const top=(fr?3:6+2*hs)+(g.hF>0?1:0)+sp;   // отпред: + подгъвката; отстрани (и отзад без борд): + подгъвката   // мивка без удължение: плотът е готов — без огъвания
+    const shelf=(on,h)=>on?(g.shelfFrame?4:8+(h>0?4:0)):0;
+    return (isSink(t) && !sinkExtOf(t) ? 0 : top) + shelf(t.baseOn,g.hB) + shelf(t.midOn,g.hM) + g.omegas.reduce((a,o)=>a+o.qty,0)*PRICE.omegaBends; };
   // заготовките на една маса (мм): плот и долните плотове
   function pBlanks(t){
     const P=PRICE, g=tableGeo(t,P), cT=P.topCut/(g.frame?4:2), cS=P.shelfCut/(g.shelfFrame?4:2);
-    const fl=(e,r,c)=>e+(r>0?r-P.stretch:0)-c, ft=fl(g.eT,g.rT,cT), ff=fl(g.eT,g.rF,cT)+(g.hF>0?g.hF-P.stretch:0);   // ff — отпред: + подгъвката
+    const fl=(e,r,c,h)=>e+(r>0?r-P.stretch:0)+(h>0?h-P.stretch:0)-c, ft=fl(g.eT,g.rT,cT,g.hS), ff=fl(g.eT,g.rF,cT,g.hF);   // + подгъвката (отпред — hF)
     const back = t.splashOn ? (+t.splashH||0)+g.hem-cT : ft;
     const topL=isSink(t) ? sinkExtOf(t) : t.L;   // мивка: от нас е само удължението
     const out=topL>0 ? [[topL+2*ft, g.Dp+ff+back]] : [];
-    const shelf=(e,r)=>{ const f=fl(e,r,cS)+g.shPad; if(g.shL>0&&g.shD>0) out.push([g.shL+2*f, g.shD+2*f]); };
-    if(t.baseOn) shelf(g.eB,g.rB);
-    if(t.midOn) shelf(g.eM,g.rM);
+    const shelf=(e,r,h)=>{ const f=fl(e,r,cS,h)+g.shPad; if(g.shL>0&&g.shD>0) out.push([g.shL+2*f, g.shD+2*f]); };
+    if(t.baseOn) shelf(g.eB,g.rB,g.hB);
+    if(t.midOn) shelf(g.eM,g.rM,g.hM);
+    g.omegas.forEach(o=>{ for(let i=0;i<o.qty;i++) out.push([o.len, g.omW]); });   // омегите — от същия лист
     return out.filter(([w,h])=>w>0&&h>0);
   }
   const pBlankM2 = t => pBlanks(t).reduce((a,[w,h])=>a+w*h,0)/1e6;
@@ -1668,7 +1685,7 @@
     const n = (k, d) => { const v = +p[k]; return isFinite(v) && v > 0 ? v : d; };
     const L = n("L", 930), D = n("D", 700), H = n("H", 880), pr = n("prof", 30), e = n("edge", 30), r = n("ret", 12), sE = n("sEdge", 20), sR = n("sRet", 12);
     const baseH = n("baseH", 150), feet = +p.feet > 0 ? +p.feet : 0, th = 1.5;
-    const fg = PRICE.shelfGap + Math.max(0, r - PRICE.topReturn);                       // плотът е цял и стъпва отгоре: краката — под него, вътре в сгъвката (както при масите)
+    const fg = 15 + Math.max(0, r - 12);                       // плотът е цял и стъпва отгоре: краката — под него, вътре в сгъвката (както при масите)
     const ns = Math.max(0, Math.min(5, Math.round(p.shelves === undefined || p.shelves === "" ? 1 : +p.shelves || 0)));
     const openKey = CAB_OPEN[p.open] ? p.open : "front";
     const has = f => p["w_" + f] !== undefined && p["w_" + f] !== "" ? p["w_" + f] !== "no" : CAB_OPEN[openKey].indexOf(f) < 0;

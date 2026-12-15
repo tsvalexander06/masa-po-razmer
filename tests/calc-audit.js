@@ -116,7 +116,7 @@ function audit(arg){
   // ===== 2) ръчни маси в админа (всички опции) =====
   if(!only || only === 'tables'){
     const CFG = [ {}, { splashOn:'off' }, { splashOn:'off', legBack:70, L:895, D:690, H:600 }, { hemDir:'front' }, { hemDir:'none' }, { midOn:'on' }, { baseOn:'off' },
-      { frame:'on' }, { legs6:'on', L:1800 }, { legs6:'on', rails:'on', L:2000 }, { gn:'on', L:500 }, { gn:'on', L:1400 }, { sink:'left', sinkExt:500 }, { sink:'right', sinkExt:0 }, { sink:'left', sinkExt:1960, legs6:'on', shelfSide:'right', rails:'on', midOn:'on' }, { sink:'left', sinkExt:1960, sinkD:650, hemDir:'wall', hem:30, legs6:'on', shelfSide:'right', midOn:'on' }, { sink:'left', sinkExt:1960, sinkD:650, legs6:'on', shelfSide:'right', rails:'on', midOn:'on', noShelfFrame:'on' }, { L:1800, midOn:'on', noShelfFrame:'on' },
+      { frame:'on' }, { legs6:'on', L:1800 }, { legs6:'on', rails:'on', L:2000 }, { gn:'on', L:500 }, { gn:'on', L:1400 }, { sink:'left', sinkExt:500 }, { sink:'right', sinkExt:0 }, { sink:'left', sinkExt:1960, legs6:'on', shelfSide:'right', rails:'on', midOn:'on' }, { sink:'left', sinkExt:1960, sinkD:650, hemDir:'wall', hem:30, legs6:'on', shelfSide:'right', midOn:'on' }, { sink:'left', sinkExt:1960, sinkD:650, legs6:'on', shelfSide:'right', rails:'on', midOn:'on', frame:'on', noShelfFrame:'on' }, { frame:'on', midOn:'on' }, { L:1800, D:500, midOn:'on' }, { L:600, D:501 }, { L:1800, midOn:'on', frame:'on', noShelfFrame:'on' },
       { qty:3, midOn:'on' }, { L:330, D:840, splashOn:'off', legBack:100, midOn:'on', midH:530 }, { L:420, D:810, gn:'on', baseOn:'off', splashOn:'off', legBack:100 }, { topEdge:40, topRet:20, baseEdge:30, baseRet:15 }, { L:2400, D:800 }, { L:400, D:400, H:500 }, { legFL:820 },
       ...[0, 1, 2, 3].map(() => ({ L:ri(500, 2200), D:ri(450, 900), H:ri(600, 1000), splashOn:rnd() < .5 ? 'on' : 'off', midOn:rnd() < .4 ? 'on' : 'off' })) ];
     for(const c of CFG){ const ctx = await b.newContext({ viewport:{ width:1100, height:1400 } }); const a = await adminPage(ctx);
@@ -137,6 +137,13 @@ function audit(arg){
         const top = [...pv.querySelectorAll('figure.scheme.fold')].find(f => /^(Работен плот|Удължение)/.test(f.querySelector('figcaption').textContent));
         const frame = /рамка от профил/.test(pv.textContent);
         if(top && !frame && !/,20,10$/.test(top.dataset.chainD)) P.push('предният борд не е 30 + 20 + 10: ' + top.dataset.chainD);
+        // стандарт (без рамка): омеги под всеки плот — 2 при дълбочина над 500 мм, иначе 1; заготовка … × 190
+        if(!frame) [...pv.querySelectorAll('.tcut')].forEach(td => { const m = td.querySelector('.printsum').textContent.match(/(\d+) × (\d+) × (\d+) мм · брой: (\d+)/); if(!m) return;
+          const want = (+m[2] > 500 ? 2 : 1) * +m[4], rows = [...td.querySelectorAll('table.cut:not(.bends) tbody tr')].filter(tr => /^Омега/.test(tr.textContent.trim()));
+          const isSinkOnly = /Мивка — готов модул/.test(td.textContent) && !/Удължение/.test(td.textContent);
+          if(!rows.length && !isSinkOnly) P.push('няма омеги под работния плот');
+          rows.forEach(tr => { const td2 = tr.querySelectorAll('td'); if(+td2[3].textContent !== want) P.push(td2[0].textContent + ': ' + td2[3].textContent + ' бр., а трябва ' + want);
+            if(!/× 190$/.test(td2[2].textContent.trim())) P.push(td2[0].textContent + ': заготовка ' + td2[2].textContent + ' (развивката трябва да е 190)'); }); });
         // офертата за клиента: общото = „Цена за клиента“ (без промокод), без NaN
         const of = document.querySelector('#offerView .oftab tfoot'), bar = (document.querySelector('#bottomBar') || {}).textContent || '';
         const bm = bar.match(/Цена за клиента\s*([\d.]+) €/), om = of && of.textContent.match(/([\d.]+) €/);
