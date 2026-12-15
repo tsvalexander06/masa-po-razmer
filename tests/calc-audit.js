@@ -137,12 +137,12 @@ function audit(arg){
         const top = [...pv.querySelectorAll('figure.scheme.fold')].find(f => /^(Работен плот|Удължение)/.test(f.querySelector('figcaption').textContent));
         const frame = /рамка от профил/.test(pv.textContent);
         if(top && !frame && !/,20,10$/.test(top.dataset.chainD)) P.push('предният борд не е 30 + 20 + 10: ' + top.dataset.chainD);
-        // стандарт (без рамка): омеги под всеки плот — 2 при дълбочина над 500 мм, иначе 1; заготовка … × 190
+        // стандарт (без рамка): омеги под работния плот — 2 при дълбочина над 500 мм, иначе 1; под долните плотове — по 1; заготовка … × 190
         if(!frame) [...pv.querySelectorAll('.tcut')].forEach(td => { const m = td.querySelector('.printsum').textContent.match(/(\d+) × (\d+) × (\d+) мм · брой: (\d+)/); if(!m) return;
-          const want = (+m[2] > 500 ? 2 : 1) * +m[4], rows = [...td.querySelectorAll('table.cut:not(.bends) tbody tr')].filter(tr => /^Омега/.test(tr.textContent.trim()));
+          const wantTop = (+m[2] > 500 ? 2 : 1) * +m[4], rows = [...td.querySelectorAll('table.cut:not(.bends) tbody tr')].filter(tr => /^Омега/.test(tr.textContent.trim()));
           const isSinkOnly = /Мивка — готов модул/.test(td.textContent) && !/Удължение/.test(td.textContent);
           if(!rows.length && !isSinkOnly) P.push('няма омеги под работния плот');
-          rows.forEach(tr => { const td2 = tr.querySelectorAll('td'); if(+td2[3].textContent !== want) P.push(td2[0].textContent + ': ' + td2[3].textContent + ' бр., а трябва ' + want);
+          rows.forEach(tr => { const td2 = tr.querySelectorAll('td'), want = /работния плот|удължението/.test(td2[0].textContent) ? wantTop : +m[4]; if(+td2[3].textContent !== want) P.push(td2[0].textContent + ': ' + td2[3].textContent + ' бр., а трябва ' + want);
             if(!/× 190$/.test(td2[2].textContent.trim())) P.push(td2[0].textContent + ': заготовка ' + td2[2].textContent + ' (развивката трябва да е 190)'); }); });
         // офертата за клиента: общото = „Цена за клиента“ (без промокод), без NaN
         const of = document.querySelector('#offerView .oftab tfoot'), bar = (document.querySelector('#bottomBar') || {}).textContent || '';

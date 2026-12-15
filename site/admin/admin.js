@@ -159,13 +159,12 @@
     rack10M: 24/6, rack2010M: 32/6,   // € за метър профил 10×10 и 20×10 (прът 6 м = 24 € / 32 €) — стойката за тави
     markupPct: 120,     // надценка % върху целия труд и материалите (клиентска цена = себестойност × 2.2)
     topEdge:30, topReturn:20, topHem:10, topFrontRet:20, topFrontHem:10, shelfEdge:30, shelfReturn:20, shelfHem:10, topCut:8, shelfCut:16, stretch:2, splashHem:20, legInset:30, shelfGap:23, shelfGapW:46, thickness:1.5, frameGap:2,
-    omegaW:190, omegaBends:4, weldOmegaCm:8   // омега: развивка 190 мм (20 · 30 · 90 · 30 · 20), 4 огъвания, заварка 4 точки × 2 см
+    omegaW:190, omegaBends:4   // омега: развивка 190 мм (20 · 30 · 90 · 30 · 20), 4 огъвания; заварката ѝ не се смята
   };
   // заварки в см: всеки шев на тръба 30×30 (крак, царга, профил) × 12 см + краищата на винкелите за GN × 4 см
   const pWeldCm = t => { const g=tableGeo(t,PRICE);
     const joints=(isFrame(t) ? g.frameJoints + (g.shelfFrame ? 0 : 4*((t.baseOn?1:0) + (t.midOn?1:0))) : 4*((has6(t)?1.5:1) + (t.baseOn?1:0) + (t.midOn?1:0))) + g.railJoints;   // рамка само горе: долните плотове — по 4 шева за краката   // без рамка: 4 шева на плот (6 крака — 6)
-    return joints*PRICE.weldTubeCm + (g.gnAngle ? g.gnLevels*4*PRICE.weldAngleCm : 0)   // GN: 2 винкела × 2 края на ниво
-      + g.omegas.reduce((a,o)=>a+o.qty,0)*PRICE.weldOmegaCm   // омегите — точково към плота
+    return joints*PRICE.weldTubeCm + (g.gnAngle ? g.gnLevels*4*PRICE.weldAngleCm : 0)   // GN: 2 винкела × 2 края на ниво   // омегите — без труд за заварка
       + (sinkExtOf(t) ? (+t.D||0)/10 + 2*(+t.splashH||0)/10 : 0); };   // удължение към мивката: по плота (дълбочината) + борда отпред и отзад
   const pBends  = t => { const fr=isFrame(t), g=tableGeo(t,PRICE), hs=g.hS>0?1:0, sp=t.splashOn?(g.hem>0?2:1):(fr?1:2+hs);   // тави: по 1 огъване на страна
     const top=(fr?3:6+2*hs)+(g.hF>0?1:0)+sp;   // отпред: + подгъвката; отстрани (и отзад без борд): + подгъвката   // мивка без удължение: плотът е готов — без огъвания
@@ -1269,7 +1268,7 @@
       d.rect(0, topU, g.Dp, g.eT, d.S1);
       // омегите (П-профил 130 × 30) — под работния плот и под долните плотове, в сечение
       const omLv = { top:H - th, base:base - th, mid:mid - th };
-      g.omegas.forEach(o => { if(o.len > 0) g.omZ.forEach(z => d.rect(z - 65, omLv[o.lvl] - 30, 130, 30, d.S3)); });
+      g.omegas.forEach(o => { if(o.len > 0) o.z.forEach(z => d.rect(z - 65, omLv[o.lvl] - 30, 130, 30, d.S3)); });
       if(spl){ d.rect(g.Dp - 3, H, 3, spl, d.S1);
         if(g.hem) d.rect(g.hemDir === "front" ? g.Dp - g.hem : g.Dp, H + spl - 3, g.hem, 3, d.S1); }
       const pts = [0, g.front, g.front + g.span, g.Dp].concat(g.hemIn ? [Dtot] : []);
@@ -1338,8 +1337,8 @@
      - СТАНДАРТ (от 12.2026, при всяка дължина): без рамка — плотът е огънат от всички страни: челна дъска 30 надолу,
        20 навътре и подгъвка 10 нагоре (отзад — същото, или бордът); под него — омеги (П-профил: развивка D.omegaW = 190,
        огъната 20 · 30 · 90 · 30 · 20) по дължината, колкото е светлото между сгъвките (дължина − 2 × сгъвката);
-       омегите са 2 при дълбочина над 500 мм, иначе 1, разпределени между предните и задните крака.
-       Долните плотове — същият профил (кант, сгъвка, подгъвка) и същият брой омеги.
+       под работния плот омегите са 2 при дълбочина над 500 мм, иначе 1, разпределени между предните и задните крака.
+       Долните плотове — същият профил (кант, сгъвка, подгъвка) и по 1 омега (в средата), каквато и да е масата.
      - рамка (frame, само по избор в админа — стари поръчки): цялата конструкция е рамка от профил (царги между краката под работния плот и под всеки
        долен плот), а плотовете се захлупват отгоре като тави — само челна дъска надолу, БЕЗ сгъвка навътре;
        краката са на D.frameGap от ръба (рамката влиза в тавата), огъването е едно на страна → половината от
@@ -1350,7 +1349,7 @@
   const isGnNarrow = t => !!(t && t.gn) && ((+t.L || 0) - 2 * (+t.legProfile || 30) - 345) < 180;
   const has6 = t => !!(t && (t.legs6 || (t.gn && !isGnNarrow(t))));
   const isFrame = t => !!(t && t.frame);   // рамка: само избрана в админа
-  const omegaCount = t => (+(t && t.D) || 0) > 500 ? 2 : 1;   // омеги под всеки плот: 2 при дълбочина над 500 мм, иначе 1
+  const omegaCount = t => (+(t && t.D) || 0) > 500 ? 2 : 1;   // омеги под работния плот: 2 при дълбочина над 500 мм, иначе 1 (долните плотове — по 1)
   // мивка: готов горен модул (купува се) + удължение (масичка), заварено отстрани; краката и долният плот — наши, общи за двете
   const isSink = t => !!t && (t.sink === "left" || t.sink === "right");
   const sinkExtOf = t => isSink(t) ? Math.max(0, Math.round(+t.sinkExt || 0)) : 0;
@@ -1442,10 +1441,11 @@
         [shX, shX + shL - prof].forEach(x => frameRails.push({ lvl, dir:"y", x, len:dd, qty:1 })); });
     }
     // омеги (П-профил) под работния плот и под долните плотове — по дължината, между сгъвките; не при рамка (там са царгите)
-    const omN = omegaCount(t), omZ = [], omegas = [], topLen = isSink(t) ? sinkExtOf(t) : L;
-    for(let k = 1; k <= omN; k++) omZ.push(Math.round((front + span * k / (omN + 1)) * 10) / 10);   // средата на омегата, от предния ръб
-    if(!frame && topLen > 0) omegas.push({ lvl:"top", len:Math.max(0, topLen - 2 * rT), qty:omN });
-    [["base", t.baseOn, rB], ["mid", t.midOn, rM]].forEach(([lvl, on, r]) => { if(on && !sf && shL > 0) omegas.push({ lvl, len:Math.max(0, shL - 2 * r), qty:omN }); });
+    const omN = omegaCount(t), omegas = [], topLen = isSink(t) ? sinkExtOf(t) : L;
+    const omAt = n => Array.from({ length:n }, (_, k) => Math.round((front + span * (k + 1) / (n + 1)) * 10) / 10);   // средите на омегите, от предния ръб
+    const omZ = omAt(omN);
+    if(!frame && topLen > 0) omegas.push({ lvl:"top", len:Math.max(0, topLen - 2 * rT), qty:omN, z:omZ });
+    [["base", t.baseOn, rB], ["mid", t.midOn, rM]].forEach(([lvl, on, r]) => { if(on && !sf && shL > 0) omegas.push({ lvl, len:Math.max(0, shL - 2 * r), qty:1, z:omAt(1) }); });
     return { frame, shelfFrame:sf, frameRails, shPad:sf ? fg : 0, hS, hB, hM, omN, omZ, omegas, omW:+D.omegaW || 190, frameLen:frameRails.reduce((a, r) => a + r.len * r.qty, 0), frameJoints:frameRails.reduce((a, r) => a + 2 * r.qty, 0),
              eT, eB, eM, rT, rB, rM, rF, hF, hemDir, hem, hemIn, Dp, front, side, sideL, sideR, sideStd, back, minBack, span, shL, shD:span, shX, full, legAuto, legs,
              legs6, right, midX, bayAuto, nLegs:legs6 ? 6 : 4, prof,
@@ -1667,7 +1667,7 @@
       rows.push({ kind:"sheet", part:"Омега под " + omWho[o.lvl], mat:sheetMat, size:fmt(o.len) + " × " + fmt(g.omW), qty:o.qty,
         note:"П-профил: огъва се 20 · 30 · 90 · 30 · 20 мм (перо 20 — стена 30 — дъно 90 — стена 30 — перо 20), т.е. 130 мм широка и 30 мм висока; " +
           "дълга " + fmt(o.len) + " мм — колкото светлото между сгъвките, влиза вътре. Перата се заваряват (точково) под плота" + (o.lvl === "top" ? "" : " (долната му страна на " + fmt(omAt[o.lvl]) + " мм от пода)") +
-          ", по дължината; " + (o.qty > 1 ? "средите им на " + g.omZ.map(z => fmt(z)).join(" и ") + " мм от предния ръб (масата е над 500 мм дълбока — 2 омеги)" : "средата ѝ на " + fmt(g.omZ[0]) + " мм от предния ръб (до 500 мм дълбочина — 1 омега)") + "." });
+          ", по дължината; " + (o.qty > 1 ? "средите им на " + o.z.map(z => fmt(z)).join(" и ") + " мм от предния ръб (масата е над 500 мм дълбока — 2 омеги)" : "средата ѝ на " + fmt(o.z[0]) + " мм от предния ръб (" + (o.lvl === "top" ? "до 500 мм дълбочина — 1 омега" : "по 1 омега на долен плот") + ")") + "." });
       for(let q = 0; q < o.qty; q++) sheets.push({ label:tag + " омега", w:o.len, h:g.omW });
     });
 
@@ -2195,7 +2195,7 @@
         (r.geo.frame ? ' · <b>рамка от профил, плотовете — тави отгоре</b>' : '') +
         ' · челно лице / сгъвка: плот ' + r.geo.eT + ' / ' + r.geo.rT + (r.geo.hS ? ' / ' + r.geo.hS : '') + ' мм' + (r.geo.hF && (r.geo.hF !== r.geo.hS || r.geo.rF !== r.geo.rT) ? ' (отпред ' + r.geo.rF + ' + подгъвка ' + r.geo.hF + ' мм)' : '') + (t.baseOn ? ', основа ' + r.geo.eB + ' / ' + r.geo.rB + (r.geo.hB ? ' / ' + r.geo.hB : '') + ' мм' : '') +
           (t.midOn ? ', междинен ' + r.geo.eM + ' / ' + r.geo.rM + (r.geo.hM ? ' / ' + r.geo.hM : '') + ' мм' : '') +
-          (r.geo.omegas.length ? ' · <b>омеги</b>: по ' + r.geo.omN + ' под ' + r.geo.omegas.map(x => ({ top:'работния плот', base:'основата', mid:'междинния' })[x.lvl]).join(', ') : '') +
+          (r.geo.omegas.length ? ' · <b>омеги</b>: ' + r.geo.omegas.map(x => x.qty + ' под ' + ({ top:'работния плот', base:'основата', mid:'междинния' })[x.lvl]).join(', ') : '') +
         ' · крака: предни–задни ' + fmt(r.geo.span) + ' мм (външно), от ръба отляво ' + fmt(r.geo.sideL) + ' / отдясно ' + fmt(r.geo.sideR) + ' мм' +
           LEG_KEYS.map((k, j) => +t[k] > 0 ? ', ' + LEG_NAMES[j] + ' ' + fmt(r.geo.legs[j]) + ' мм' : '').join('') +
           (r.geo.legs6 ? ' · <b>6 крака</b>: средните на ' + fmt(r.geo.shL) + ' мм от ' + (r.geo.right ? 'десните' : 'левите') + ' (външно)' +
