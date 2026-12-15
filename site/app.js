@@ -475,7 +475,8 @@
      - СТАНДАРТ (от 12.2026, при всяка дължина): без рамка — плотът е огънат от всички страни: челна дъска 30 надолу,
        20 навътре и подгъвка 10 нагоре (отзад — същото, или бордът); под него — омеги (П-профил: развивка D.omegaW = 190,
        огъната 20 · 30 · 90 · 30 · 20) по дължината, колкото е светлото между сгъвките (дължина − 2 × сгъвката);
-       по 1 омега под всеки плот (в средата между предните и задните крака), каквато и да е масата.
+       по 1 омега под всеки плот, каквато и да е масата — винаги по дългата страна на плота: по дължината (в средата
+       между предните и задните крака) или, ако плотът е по-дълбок, отколкото дълъг — по дълбочината (в средата между краката).
        Долните плотове — същият профил (кант, сгъвка, подгъвка).
      - рамка (frame, само по избор в админа — стари поръчки): цялата конструкция е рамка от профил (царги между краката под работния плот и под всеки
        долен плот), а плотовете се захлупват отгоре като тави — само челна дъска надолу, БЕЗ сгъвка навътре;
@@ -579,11 +580,21 @@
         [shX, shX + shL - prof].forEach(x => frameRails.push({ lvl, dir:"y", x, len:dd, qty:1 })); });
     }
     // омеги (П-профил) под работния плот и под долните плотове — по дължината, между сгъвките; не при рамка (там са царгите)
-    const omN = omegaCount(t), omegas = [], topLen = isSink(t) ? sinkExtOf(t) : L;
-    const omAt = n => Array.from({ length:n }, (_, k) => Math.round((front + span * (k + 1) / (n + 1)) * 10) / 10);   // средите на омегите, от предния ръб
+    //   dir "x" — по дължината, at = средата ѝ от предния ръб; dir "y" — по дълбочината, at = средата ѝ от левия ръб, from = началото ѝ от предния ръб
+    const omN = omegaCount(t), omegas = [], topLen = isSink(t) ? sinkExtOf(t) : L, r1 = v => Math.round(v * 10) / 10;
+    const omAt = n => Array.from({ length:n }, (_, k) => r1(front + span * (k + 1) / (n + 1)));   // средите на омегите по дължината, от предния ръб
     const omZ = omAt(omN);
-    if(!frame && topLen > 0) omegas.push({ lvl:"top", len:Math.max(0, topLen - 2 * rT), qty:omN, z:omZ });
-    [["base", t.baseOn, rB], ["mid", t.midOn, rM]].forEach(([lvl, on, r]) => { if(on && !sf && shL > 0) omegas.push({ lvl, len:Math.max(0, shL - 2 * r), qty:1, z:omAt(1) }); });
+    // по дълбочината: в средата на най-широкото светло между краката (да не опира в средните крака / стойките)
+    const legXs = [sideL, L - sideR - prof].concat(legs6 ? [midX] : [], gnPosts).sort((a, b) => a - b);
+    let omX = L / 2, gapW = -1;
+    for(let i = 0; i + 1 < legXs.length; i++){ const a = legXs[i] + prof, b = legXs[i + 1]; if(b - a > gapW){ gapW = b - a; omX = r1((a + b) / 2); } }
+    if(!frame && topLen > 0){
+      if(topLen >= Dp) omegas.push({ lvl:"top", dir:"x", len:Math.max(0, topLen - 2 * rT), qty:omN, z:omZ, at:omZ[0] });
+      else { const x0 = isSink(t) ? (t.sinkExtSide === "left" ? 0 : PRICE.sinkL) : 0, x = isSink(t) ? r1(x0 + topLen / 2) : omX;
+        omegas.push({ lvl:"top", dir:"y", len:Math.max(0, Dp - rF - (t.splashOn ? 0 : rT)), qty:omN, z:omZ, at:x, from:rF }); } }
+    [["base", t.baseOn, rB], ["mid", t.midOn, rM]].forEach(([lvl, on, r]) => { if(!on || sf || !(shL > 0)) return;
+      if(shL >= span) omegas.push({ lvl, dir:"x", len:Math.max(0, shL - 2 * r), qty:1, z:omAt(1), at:omAt(1)[0] });
+      else omegas.push({ lvl, dir:"y", len:Math.max(0, span - 2 * r), qty:1, z:omAt(1), at:r1(shX + shL / 2), from:front + r }); });
     return { frame, shelfFrame:sf, frameRails, shPad:sf ? fg : 0, hS, hB, hM, omN, omZ, omegas, omW:+D.omegaW || 190, frameLen:frameRails.reduce((a, r) => a + r.len * r.qty, 0), frameJoints:frameRails.reduce((a, r) => a + 2 * r.qty, 0),
              eT, eB, eM, rT, rB, rM, rF, hF, hemDir, hem, hemIn, Dp, front, side, sideL, sideR, sideStd, back, minBack, span, shL, shD:span, shX, full, legAuto, legs,
              legs6, right, midX, bayAuto, nLegs:legs6 ? 6 : 4, prof,
