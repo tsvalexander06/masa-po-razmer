@@ -121,11 +121,10 @@
   .pricebox>div:last-child{border-top:1px solid var(--line);padding-top:4px;margin-top:2px}
   .printsum{font-size:14px;line-height:1.6}
   .printsum b{font-weight:700}
-  .tkeys{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:6px 10px;margin:8px 0 6px}
-  .tkeys div{border:1px solid #d5deeb;border-radius:8px;padding:5px 9px;line-height:1.25;break-inside:avoid}
-  .tkeys span{display:block;font-size:12px;color:#5b6b82}
-  .tkeys b{font-size:17px;font-weight:700;color:#15223a}
-  .tnote{font-size:13px;line-height:1.45;margin:4px 0 6px;color:#334155}
+  .tspec{margin:0;padding-left:20px;font-size:17px;line-height:1.6;color:#15223a}
+  .tspec b{font-weight:700}
+  .tspec .tnote{font-size:13px;line-height:1.45;color:#334155;margin-top:6px}
+  .tviews{margin-top:10px;align-items:end}
   .cnt{color:var(--muted);font-weight:600;font-size:13px;text-transform:none;letter-spacing:0}
   .badge{display:inline-block;min-width:20px;padding:0 6px;margin-left:6px;border-radius:10px;background:var(--brand);color:#fff;font-size:12px;line-height:20px;text-align:center}
   .badge:empty{display:none}
@@ -174,10 +173,11 @@
     .card .tw{break-inside:avoid}                            /* таблиците за рязане не се разделят */
     .drawgrid svg{max-height:98mm} .dfront svg{max-height:108mm}
     /* първата маса е на първата страница след заглавната карта — чертежите ѝ са малко по-ниски, за да се събере (иначе страницата остава празна) */
-    .parthead + .tdraw .drawgrid svg{max-height:80mm} .parthead + .tdraw .dfront svg{max-height:80mm}
+    .parthead + .tdraw .drawgrid svg{max-height:68mm} .parthead + .tdraw .dfront svg{max-height:68mm} .parthead + .tdraw .tspec{font-size:13px;line-height:1.45}
     .parthead + .tdraw .rdy3d svg{max-height:85mm} .parthead + .tdraw .rdyviews svg{max-height:55mm}
     .tdraw .scheme figcaption{font-size:12px}
     .tdraw .printsum{font-size:13px}
+    .tspec{font-size:15px}
     .rdycut{break-before:page;page-break-before:always}
     .rdy3d svg{max-height:115mm;width:100%!important;max-width:100%;margin:0 auto} .rdyviews,.rdycard .tw{break-inside:avoid} .rdyviews svg{max-height:70mm}
   }

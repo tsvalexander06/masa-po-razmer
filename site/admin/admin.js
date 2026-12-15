@@ -2203,27 +2203,28 @@
     per.forEach((r, i) => {
       const t = o.tables[i], q = t.qty;
       const tv = tableViews(t, true);
-      // кратко: само ключовите размери (от ръба на плота до външната страна на краката; височините — от пода)
-      const g0 = r.geo, mm = v => fmt(v) + ' мм', kv = (k, v) => '<div><span>' + k + '</span><b>' + v + '</b></div>';
-      hDraw += '<div class="card tdraw"><h2>Маса ' + (i + 1) + (q > 1 ? ' — ' + q + ' бр. еднакви' : '') + '</h2><div class="printsum">' +
-        '<b>' + t.L + ' × ' + t.D + ' × ' + t.H + ' мм</b> · брой: <b>' + q + '</b> · тегло: <b>≈ ' + kgR(tableKgOf(t, r)) + ' кг</b>' + (q > 1 ? '/бр.' : '') +
-        (g0.frame ? ' · <b>рамка от профил</b>' : '') + '</div>' +
-        '<div class="tkeys">' +
-          kv('Задни крака от ръба', mm(g0.back)) +
-          kv('Предни крака от ръба', mm(g0.front)) +
-          kv('Крака отстрани от ръба', Math.abs(g0.sideL - g0.sideR) < 0.05 ? mm(g0.sideL) : 'ляво ' + fmt(g0.sideL) + ' / дясно ' + mm(g0.sideR)) +
-          (t.baseOn ? kv('Долен плот от пода', mm(t.baseH)) : '') +
-          (t.midOn ? kv('Втори плот от пода', (+t.midH > 0 ? '' : '≈ ') + mm(mid2H(t))) : '') +
-          (t.splashOn ? kv('Борд', t.splashH + ' мм' + (g0.hem ? ' + ' + g0.hem + ' подгъвка' : '')) : '') +
-          (g0.legs6 ? kv('Средни крака от ' + (g0.right ? 'десните' : 'левите'), mm(g0.shL)) : '') +
-          (g0.rails ? kv('Профили от пода', mm(g0.railH)) : '') +
-          (g0.gnAngle ? kv('GN 1/1', g0.gnLevels + ' нива през ' + g0.gnPitch + ' мм') : '') +
-          LEG_KEYS.map((k, j) => +t[k] > 0 ? kv('Крак ' + LEG_NAMES[j], mm(g0.legs[j])) : '').join('') +
-        '</div>' +
-        (t.notes.trim() ? '<div class="tnote"><b>Бележка:</b> ' + esc(t.notes) + '</div>' : '') +
+      // като офертата: заглавие с размерите, 3D вляво и кратък списък вдясно (само ключовите размери:
+      // от ръба на плота до външната страна на краката; височините — от пода), отдолу изгледите отпред и отстрани
+      const g0 = r.geo, mm = v => fmt(v) + ' мм', li = v => '<li>' + v + '</li>';
+      const sides = Math.abs(g0.sideL - g0.sideR) < 0.05 ? mm(g0.sideL) : 'отляво ' + fmt(g0.sideL) + ' / отдясно ' + mm(g0.sideR);
+      hDraw += '<div class="card tdraw"><h2>' + (i + 1) + '. ' + (g0.gnAngle ? 'Маса със стелаж за GN 1/1' : isSink(t) ? 'Маса с мивка' : 'Маса') + ' — ' + t.L + ' × ' + t.D + ' × ' + t.H + ' мм' + (q > 1 ? ' · ' + q + ' бр.' : '') + '</h2>' +
+        '<div class="drawgrid"><div class="draw3d">' + table3dSvg(t) + '</div><ul class="tspec">' +
+          li('Задни крака от ръба: <b>' + mm(g0.back) + '</b>') +
+          li('Предни крака от ръба: <b>' + mm(g0.front) + '</b>') +
+          li('Крака отстрани от ръба: <b>' + sides + '</b>') +
+          li(t.baseOn ? 'Долен плот на <b>' + mm(t.baseH) + '</b> от пода' : 'Без долен плот') +
+          (t.midOn ? li('Втори плот на <b>' + (+t.midH > 0 ? '' : '≈ ') + mm(mid2H(t)) + '</b> от пода') : '') +
+          li(t.splashOn ? 'Борд <b>' + mm(t.splashH) + '</b>' + (g0.hem ? ' + подгъвка ' + g0.hem + ' мм' : '') : 'Без борд') +
+          (g0.legs6 ? li('6 крака: средните на <b>' + mm(g0.shL) + '</b> от ' + (g0.right ? 'десните' : 'левите')) : '') +
+          (g0.rails ? li('Профили долу на <b>' + mm(g0.railH) + '</b> от пода') : '') +
+          (g0.gnAngle ? li('Стелаж за GN 1/1: <b>' + g0.gnLevels + ' нива</b> през ' + g0.gnPitch + ' мм') : '') +
+          LEG_KEYS.map((k, j) => +t[k] > 0 ? li('Крак ' + LEG_NAMES[j] + ': <b>' + mm(g0.legs[j]) + '</b>') : '').join('') +
+          (g0.frame ? li('<b>Рамка от профил</b>, плотовете — тави отгоре') : '') +
+          li('Тегло ≈ <b>' + kgR(tableKgOf(t, r)) + ' кг</b>' + (q > 1 ? '/бр.' : '')) +
+          (t.notes.trim() ? '<li class="tnote"><b>Бележка:</b> ' + esc(t.notes) + '</li>' : '') +
+        '</ul></div>' +
         r.warns.map(w => '<div class="warnbox">⚠ ' + esc(w) + '</div>').join("") +
-        '<div class="drawgrid"><div class="draw3d">' + table3dSvg(t) + '</div><div class="dside">' + tv.side + '</div></div>' +
-        '<div class="dfront">' + tv.front + '</div></div>';
+        '<div class="drawgrid tviews"><div class="dfront">' + tv.front + '</div><div class="dside">' + tv.side + '</div></div></div>';
       h += '<div class="card tcut"><h2>Маса ' + (i + 1) + ' — разкрой и сгъвки' + (q > 1 ? ' (' + q + ' бр. еднакви)' : '') + '</h2>' +
         '<div class="printsum"><b>' + t.L + ' × ' + t.D + ' × ' + t.H + ' мм</b> · брой: <b>' + q + '</b>' + (r.geo.frame ? ' · рамка от профил, плотовете — тави отгоре' : '') + '</div>' +
         '<h3>Детайли за рязане' + (q > 1 ? ' — за ' + q + ' маси' : '') + '</h3><div class="tw"><table class="cut"><thead><tr>' +

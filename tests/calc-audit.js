@@ -130,7 +130,7 @@ function audit(arg){
       const extra = await a.evaluate(c0 => { const P = [], pv = document.querySelector('#printView'), head = pv.querySelector('.printsum').textContent;
         // тегло: в началото на поръчката, в картата на масата и в материалите — едно и също число
         const m = head.match(/Тегло \(за товарителницата\): ≈ (\d+) кг/); if(!m) P.push('няма тегло в началото на поръчката');
-        const per = [...pv.querySelectorAll('.tdraw .printsum')].map(x => (x.textContent.match(/тегло: ≈ (\d+) кг/) || [])[1]);
+        const per = [...pv.querySelectorAll('.tdraw .tspec')].map(x => (x.textContent.match(/Тегло ≈ (\d+) кг/) || [])[1]);
         if(per.some(x => !x)) P.push('карта на маса без тегло');
         const q = +(c0.qty || 1); if(m && per[0] && +per[0] * q !== +m[1]) P.push('теглото в картата ' + per[0] + ' × ' + q + ' ≠ ' + m[1]);
         // стандарт: отпред челна дъска 30 + сгъвка 20 + подгъвка 10 (без рамка)
