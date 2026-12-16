@@ -27,7 +27,8 @@
   const TPL = `
     <h2><span class="num" style="margin-right:auto">Маса</span><button class="rm" type="button">✕ Премахни</button></h2>
     <div class="tplBox">
-      <div class="tplHead"><b>Изберете вид маса</b><span class="hint">после нагласете размерите и опциите — всичко се променя</span></div>
+      <div class="tplHead"><h1 class="tplTitle">Изделия от инокс по ваш размер</h1><span class="hint">Маси, стойки за конвектомат, стелажи, надстройки и колички — изберете продукт, нагласете размерите и поръчайте.</span></div>
+      <nav class="tplCats" aria-label="Категории"></nav>
       <div class="tplGrid"></div>
     </div>
     <div class="tplChosen" hidden><span>Вид: <b class="tplName"></b></span><button class="tplChange" type="button">Смени вида</button></div>
@@ -205,13 +206,19 @@
       <p class="info f-sgInfo"></p>
     </div>
     <div class="f-shelvBox" hidden>
-      <h3>Стелаж</h3>
+      <h3 class="f-svTitle">Размери</h3>
       <div class="row">
         <div><label>Дължина <span class="hint">(мм)</span></label><input type="number" class="f-svL" value="2360" min="800" max="3000" step="10"></div>
         <div><label>Дълбочина <span class="hint">(мм)</span></label><input type="number" class="f-svD" value="550" min="300" max="900" step="10"></div>
       </div>
-      <label>Височина <span class="hint">(мм)</span></label>
-      <input type="number" class="f-svH" value="1800" min="600" max="2200" step="10">
+      <div class="f-svHrow"><label>Височина <span class="hint">(мм)</span></label>
+      <input type="number" class="f-svH" value="1800" min="600" max="2200" step="10"></div>
+      <label class="f-svNlbl">Брой рафтове</label>
+      <select class="f-svN"><option value="" selected>Автоматично — по височината</option><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option><option value="5">5</option><option value="6">6</option><option value="7">7</option><option value="8">8</option></select>
+      <div class="f-svAdvBox" hidden>
+        <label class="toggle"><input type="checkbox" class="f-svAdv"> Допълнителни настройки — височини между рафтовете</label>
+        <div class="row3 f-svGaps" hidden></div>
+      </div>
       <p class="info f-svInfo"></p>
       <p class="hint f-svBest"></p>
       <label>Брой</label>
@@ -251,27 +258,29 @@
   `;
 
   /* ---------- шаблони: често поръчвани маси (размерите са само начални — клиентът ги сменя) ---------- */
+  // cat: категорията в каталога (редът: маси, стойки за конвектомат, стелажи и надстройки, други); шкафът и стойката с 1 отделение са махнати от каталога (остават в админа)
+  const CATS = [["tables", "Маси"], ["conv", "Стойки за конвектомат"], ["shelves", "Стелажи и надстройки"], ["other", "Стойки и колички"]];
   const TEMPLATES = [
     // hide: опциите, които нямат смисъл за този вид (6 крака, стелаж GN)
-    { id:"work",    name:"Работна маса",               desc:"Плот и долен плот за съхранение",              v:{ L:800, D:600 }, hide:["legs6", "gn"] },
-    { id:"wall",    name:"Маса до стена с борд",       desc:"Заден борд до стената и долен плот",           v:{ L:1800, D:700, splashOn:true }, hide:["legs6", "gn"] },
-    { id:"sink",    name:"Мивка с удължение",          desc:"Готова мивка с корито и борд, масичка отстрани", v:{ sink:"left", sinkExt:400, sinkExtSide:"right", L:1600, D:700, splashOn:true, hemDir:"none" }, hide:["legs6", "gn"] },
-    { id:"two",     name:"Маса с два долни плота",     desc:"Долен и междинен плот — повече място",          v:{ L:1200, D:600, midOn:true }, hide:["legs6", "gn"] },
-    { id:"standgn", name:"Стойка за конвектомат с GN", desc:"Стелаж за тави GN 1/1, спънки отдолу — долен плот по избор", v:{ L:900, D:700, H:700, gn:true, baseOn:false, railAll:true }, sg:true },   // като продукт: само височина + долен плот
-    { id:"gn",      name:"Тясна маса със стелаж GN",   desc:"Тавите GN 1/1 влизат между двата крака",        v:{ L:420, D:650, baseOn:false, gn:true } },
-    { id:"cstand2", name:"Стойка за конвектомат — 2 отделения", desc:"Плот отгоре, тави GN 1/1 отляво и отдясно", cstand:{ sections:2 }, v:{} },
-    { id:"cstand1", name:"Стойка за конвектомат — 1 отделение", desc:"Плот отгоре, тави GN 1/1 от едната страна", cstand:{ sections:1 }, v:{} },
-    { id:"cab",     name:"Шкаф",                       desc:"Масичка с 2 рафта и капак отзад — капаците по избор", cab:true, v:{} },
-    { id:"shelv",   name:"Стелаж",                     desc:"Рафтове от инокс, 6 крака — за склад и хладилна камера", shelv:true, v:{} },
-    { id:"rack",    name:"Стойка за тави за миялна",   desc:"Тавите на миялната машина стоят на ръб между праговете", rack:true, v:{} },
-    { id:"six",     name:"Маса с 6 крака",             desc:"Дълга маса, долен плот в едната част",          v:{ L:2000, D:700, splashOn:true, legs6:true }, hide:["legs6", "gn"] },
+    { id:"work",    cat:"tables", name:"Работна маса",               desc:"Плот и долен плот за съхранение",              v:{ L:800, D:600 }, hide:["legs6", "gn"] },
+    { id:"wall",    cat:"tables", name:"Маса до стена с борд",       desc:"Заден борд до стената и долен плот",           v:{ L:1800, D:700, splashOn:true }, hide:["legs6", "gn"] },
+    { id:"two",     cat:"tables", name:"Маса с два долни плота",     desc:"Долен и междинен плот — повече място",          v:{ L:1200, D:600, midOn:true }, hide:["legs6", "gn"] },
+    { id:"six",     cat:"tables", name:"Маса с 6 крака",             desc:"Дълга маса, долен плот в едната част",          v:{ L:2000, D:700, splashOn:true, legs6:true }, hide:["legs6", "gn"] },
+    { id:"sink",    cat:"tables", name:"Мивка с удължение",          desc:"Готова мивка с корито и борд, масичка отстрани", v:{ sink:"left", sinkExt:400, sinkExtSide:"right", L:1600, D:700, splashOn:true, hemDir:"none" }, hide:["legs6", "gn"] },
+    { id:"gn",      cat:"tables", name:"Тясна маса със стелаж GN",   desc:"Тавите GN 1/1 влизат между двата крака",        v:{ L:420, D:650, baseOn:false, gn:true } },
+    { id:"cstand2", cat:"conv",   name:"Стойка за конвектомат — 2 отделения", desc:"Плот отгоре, тави GN 1/1 отляво и отдясно", cstand:{ sections:2 }, v:{} },
+    { id:"standgn", cat:"conv",   name:"Стойка за конвектомат с GN", desc:"Стелаж за тави GN 1/1, спънки отдолу — долен плот по избор", v:{ L:900, D:700, H:700, gn:true, baseOn:false, railAll:true }, sg:true },   // като продукт: само височина + долен плот
+    { id:"shelv",   cat:"shelves", name:"Стелаж",                    desc:"Рафтове от инокс, 6 крака — за склад и хладилна камера", shelv:true, v:{} },
+    { id:"over",    cat:"shelves", name:"Надстройка за маса",        desc:"Рафтове над работната маса — 4 крака, стъпва на плота", shelv:true, over:true, v:{} },
+    { id:"rack",    cat:"other",  name:"Стойка за тави за миялна",   desc:"Тавите на миялната машина стоят на ръб между праговете", rack:true, v:{} },
   ];
+  const OVER_STD = { kind:"over", L:1200, D:400, H:300, n:2, gaps:"" };   // надстройка за маса — примерните размери
   const TPL_BASE = { L:1200, D:600, H:850, splashOn:false, baseOn:true, midOn:false, legs6:false, gn:false, legBack:70, baseH:150 };
   // малка картинка на шаблона — само масата, без размери
   function tplPicture(svg, tp){
     if(tp.rack){ rackInto(svg, RACK_STD, { noDims:true }); return; }
     if(tp.cstand){ svgInto(svg, cstandSvg(Object.assign({}, CSTAND_STD, tp.cstand), { noDims:true })); return; }
-    if(tp.shelv){ svgInto(svg, shelvSvg(SHELV_STD, { noDims:true })); return; }
+    if(tp.shelv){ svgInto(svg, shelvSvg(Object.assign({}, SHELV_STD, tp.over ? OVER_STD : {}), { noDims:true })); return; }
     if(tp.cab){ svgInto(svg, cabSvg(CAB_STD, { noDims:true })); return; }
     const v = Object.assign({ splashH:100, hemDir:"wall", hem:20, legProfile:30, notes:"", shelfSide:"left", bayL:0, rails:false, railH:0, noDims:true }, TPL_BASE, tp.v);
     v.mid2H = Math.round((v.baseH + Math.max(0, v.H - 40)) / 2);
@@ -291,7 +300,9 @@
     if(t.kind === "cab"){ const q = s => t.card.querySelector(s); q('.f-cbL').value = CAB_STD.L; q('.f-cbD').value = CAB_STD.D; q('.f-cbH').value = CAB_STD.H; q('.f-cbQty').value = 1; q('.f-cbSh').value = "1";
       t.card.querySelectorAll('.f-cbW').forEach(c => c.checked = CAB_STD["w_" + c.dataset.w] === "yes");
       t.tpl = tp; t.picked = true; showTplState(t); renderAll(); q('.tplChosen').scrollIntoView({ behavior:"smooth", block:"start" }); return; }
-    if(t.kind === "shelv"){ const q = s => t.card.querySelector(s); q('.f-svL').value = SHELV_STD.L; q('.f-svD').value = SHELV_STD.D; q('.f-svH').value = SHELV_STD.H; q('.f-svQty').value = 1;
+    if(t.kind === "shelv"){ const q = s => t.card.querySelector(s), ov = !!tp.over, d = ov ? OVER_STD : SHELV_STD;
+      [['.f-svL', ov ? [400, 2400] : [800, 3000]], ['.f-svD', ov ? [200, 800] : [300, 900]], ['.f-svH', ov ? [150, 1000] : [600, 2200]]].forEach(([k, [a, b]]) => { q(k).min = a; q(k).max = b; });
+      q('.f-svL').value = d.L; q('.f-svD').value = d.D; q('.f-svH').value = d.H; q('.f-svQty').value = 1; q('.f-svN').value = ov ? "2" : ""; q('.f-svAdv').checked = false; q('.f-svGaps').innerHTML = "";
       t.tpl = tp; t.picked = true; showTplState(t); renderAll(); q('.tplChosen').scrollIntoView({ behavior:"smooth", block:"start" }); return; }
     if(t.kind === "cstand"){ const q = s => t.card.querySelector(s); q('.f-csSide').value = "left"; q('.f-csQty').value = 1; q('.f-csHsel').value = "700";
       t.tpl = tp; t.picked = true; showTplState(t); renderAll(); q('.tplChosen').scrollIntoView({ behavior:"smooth", block:"start" }); return; }
@@ -312,16 +323,20 @@
   }
   function showTplState(t){
     const q = s => t.card.querySelector(s);
-    q('.tplBox').hidden = !!t.picked; q('.tplChosen').hidden = !t.picked; q('.tblBody').hidden = !t.picked;
+    q('.tplBox').hidden = !!t.picked; q('.tplChosen').hidden = !t.picked; q('.tblBody').hidden = !t.picked; t.card.classList.toggle('isPicker', !t.picked);
     q('.tplName').textContent = t.tpl ? t.tpl.name : "по ваш избор";
   }
   // фиксирана цена на продукта (стандартната стойка с 2 отделения) — показва се още на картинката
   const tpFixedPrice = tp => { if(tp && tp.rack) return rackFixed(RACK_STD) || 0; if(!tp || !tp.cstand) return 0; const c = cstandClient(Object.assign({}, CSTAND_STD, tp.cstand)); return c.fixed ? c.client : 0; };
   function buildPicker(t){
     const grid = t.card.querySelector('.tplGrid');
-    grid.innerHTML = TEMPLATES.map(tp => '<button type="button" class="tplCard" data-tpl="' + tp.id + '"><svg class="tplPic" viewBox="0 0 560 420" xmlns="http://www.w3.org/2000/svg"></svg>' +
-      '<b>' + esc(tp.name) + '</b><span>' + esc(tp.desc) + '</span>' + (tpFixedPrice(tp) ? '<span class="tplPrice">' + esc(fmtMoney(tpFixedPrice(tp))) + '</span>' : '') + '</button>').join("") +
-      '<button type="button" class="tplCard tplFree" data-tpl=""><span class="tplPlus">+</span><b>Започни от нулата</b><span>Обикновена маса — настройвате всичко сами</span></button>';
+    const cardHtml = tp => '<button type="button" class="tplCard" data-tpl="' + tp.id + '"><svg class="tplPic" viewBox="0 0 560 420" xmlns="http://www.w3.org/2000/svg"></svg>' +
+      '<b>' + esc(tp.name) + '</b><span>' + esc(tp.desc) + '</span>' + (tpFixedPrice(tp) ? '<span class="tplPrice">' + esc(fmtMoney(tpFixedPrice(tp))) + '</span>' : '') + '</button>';
+    const free = '<button type="button" class="tplCard tplFree" data-tpl=""><span class="tplPlus">+</span><b>Започни от нулата</b><span>Обикновена маса — настройвате всичко сами</span></button>';
+    grid.innerHTML = CATS.map(([c, nm]) => { const l = TEMPLATES.filter(tp => tp.cat === c); if(!l.length) return "";
+      return '<section class="tplCat" id="cat-' + c + '" data-cat="' + c + '"><h3 class="tplCatName">' + esc(nm) + '</h3><div class="tplCatGrid">' + l.map(cardHtml).join("") + (c === "tables" ? free : "") + '</div></section>'; }).join("");
+    { const nav = t.card.querySelector('.tplCats'); if(nav) nav.innerHTML = CATS.filter(([c]) => TEMPLATES.some(tp => tp.cat === c)).map(([c, nm]) => '<button type="button" class="tplChip" data-go="' + c + '">' + esc(nm) + '</button>').join("");
+      if(nav) nav.querySelectorAll('[data-go]').forEach(b => b.addEventListener('click', () => { const sec = grid.querySelector('[data-cat="' + b.dataset.go + '"]'); if(sec) sec.scrollIntoView({ behavior:"smooth", block:"start" }); })); }
     grid.querySelectorAll('.tplCard[data-tpl]').forEach(btn => {
       const tp = TEMPLATES.find(x => x.id === btn.dataset.tpl);
       if(tp) tplPicture(btn.querySelector('svg'), tp);
@@ -378,7 +393,8 @@
   function gnMins(v){
     const g = tableGeo(v, PRICE), prof = g.prof;
     const D = Math.ceil((v.D + (530 - g.gnRoom)) / 10) * 10;                      // тавата 530 — от предния ръб до задните крака
-    const L = 345 + 2 * prof + 2;                                                  // най-тясната: между два крака на 1 мм от ръба
+    let L = 345 + 2 * prof + 2;                                                    // най-тясната: между два крака на 1 мм от ръба
+    if(has6(v)) for(let x = 600; x <= 2400; x += 10){ if(tableGeo(Object.assign({}, v, { L:x }), PRICE).gnOk){ L = x; break; } }   // 6 крака: стелажът и долният плот да се съберат
     return { D:Math.max(D, 200), L, narrowMax:345 + 2 * prof + 180 - 1 };
   }
 
@@ -403,6 +419,7 @@
     if(v.gn && (!g.gnOk || !g.gnLevels)) out.push(!g.gnLevels && g.gnOk ? "Няма място за нито едно ниво на стелажа за GN — увеличете височината или свалете долния плот."
       : "Стелажът за GN не се събира — " + (g.legs6 ? "удължете масата." : "светлото между краката трябва да е 345 мм."));
     if(g.railAll && v.baseOn && v.baseH < g.railH + g.prof + g.eB + 10) out.push("Долният плот трябва да е поне на " + Math.ceil(g.railH + g.prof + g.eB + 10) + " мм от пода — над спънките.");
+    if(v.gn){ const mn = gnMins(v); if(v.L < mn.L) out.push("За стелаж GN 1/1 дължината е поне " + mn.L + " мм."); }
     if(v.gn && g.gnRoom < 530) out.push("Масата е плитка за GN 1/1 (530 мм) — увеличете дълбочината до поне " + gnMins(v).D + " мм.");
     return out;
   }
@@ -582,7 +599,8 @@
     const rails = railAll || (legs6 && !!t.rails) || gnFrame || sinkFrame, railH = Math.min(Math.max(10, (+t.H || 0) - 200), Math.max(10, num(t.railH) || (t.gn && !railAll || sinkFrame ? 150 : 100)));
     const railFront = sinkFrame || railAll;        // GN: отпред няма профил — там се вадят тавите (освен при railAll — тавите са над него)
     const railX0 = railAll ? sideL + prof : legs6 ? (right ? sideL + prof : sideL + shL) : rails ? sideL + prof : 0, railX1 = railAll ? L - sideR - prof : legs6 ? (right ? shX : L - sideR - prof) : rails ? L - sideR - prof : 0;
-    let railXs = railAll ? [sideL].concat(legs6 ? [midX] : [], [L - sideR - prof]) : legs6 ? (right ? [sideL, midX] : [midX, L - sideR - prof]) : rails ? [sideL, L - sideR - prof] : [];
+    // railAll с долен плот: без спънката при средните крака — плотът минава там и височината му се регулира
+    let railXs = railAll ? [sideL].concat(legs6 && !t.baseOn ? [midX] : [], [L - sideR - prof]) : legs6 ? (right ? [sideL, midX] : [midX, L - sideR - prof]) : rails ? [sideL, L - sideR - prof] : [];
     // стелаж за GN 1/1: винкели 20×20 от двете страни на всяко ниво, на gnGap (345) светло — тавата 530×325 влиза отпред.
     //  - 6 крака: между крайните и средните крака (средните са на 345 мм светло от крайните);
     //  - 4 крака, тясна маса (gnDirect): направо между краката (краката — на 345 мм светло);
@@ -855,7 +873,7 @@
       $("addTable").style.display = tables.some(t => !t.picked) ? "none" : ""; }
     tables.forEach((t,i)=>{
       const tn = tables.slice(0, i + 1).filter(isTableCard).length;   // номерът сред масите
-      t.card.querySelector('.num').textContent = t.kind === "rack" ? "Стойка за тави" : t.kind === "cstand" ? "Стойка за конвектомат" : t.kind === "shelv" ? "Стелаж" : t.kind === "cab" ? "Шкаф" : isSg(t) ? "Стойка за конвектомат с GN" : "Маса "+tn;
+      t.card.querySelector('.num').textContent = t.kind === "rack" ? "Стойка за тави" : t.kind === "cstand" ? "Стойка за конвектомат" : t.kind === "shelv" ? (t.tpl && t.tpl.over ? "Надстройка за маса" : "Стелаж") : t.kind === "cab" ? "Шкаф" : isSg(t) ? "Стойка за конвектомат с GN" : SHOP_MODE ? ((t.tpl && t.tpl.name) || "Маса") : "Маса "+tn;
       t.card.querySelector('.rm').style.display = tables.length>1 ? "inline-flex" : "none";
       { const rk = t.kind === "rack", cs = t.kind === "cstand", sv = t.kind === "shelv", cb = t.kind === "cab", sg = isSg(t); t.card.querySelector('.f-tableFields').hidden = rk || cs || sv || cb || sg; t.card.querySelector('.f-sgBox').hidden = !sg; t.card.querySelector('.f-rackBox').hidden = !rk;
         t.card.querySelector('.f-cstandBox').hidden = !cs; t.card.querySelector('.f-shelvBox').hidden = !sv; t.card.querySelector('.f-cabBox').hidden = !cb; }
@@ -873,15 +891,31 @@
       }
       if(t.kind === "shelv"){   // стелаж: 6 крака, рафтове от 2 половинки; най-долният на 450, най-горният на височината, другите по равно
         const q = s => t.card.querySelector(s), num = (s, a, b, d) => Math.max(a, Math.min(b, Math.round(+q(s).value || d)));
-        const v = { kind:"shelv", L:num('.f-svL', 800, 3000, 2360), D:num('.f-svD', 300, 900, 550), H:num('.f-svH', 600, 2200, 1800), qty:num('.f-svQty', 1, 50, 1) };
-        const g = shelvGeo(Object.assign({}, SHELV_STD, v)), sh = shelvSheets(g.bw, g.bh, g.nBlanks); t.vals = v;
-        svgInto(q('.draw'), shelvSvg(Object.assign({}, SHELV_STD, v), { uid:"svc" + i }));
-        q('.f-svInfo').textContent = g.n + (g.n === 1 ? " рафт" : " рафта") + " — на " + g.tops.map(y => rf(y)).join(", ") + " мм от пода (" + rf(g.gap) + " мм светло между тях) · 6 крака от профил 30×30 · рафтове от инокс 1.5 мм с кант " + g.e + " мм.";
-        const best = shelvBestSize(Object.assign({}, SHELV_STD, v));
-        q('.f-svBest').textContent = sh.util >= 0.9 ? "✓ Размерът е изгоден — ламарината се използва почти без отпадък." : best ? "Най-изгоден размер (без отпадък от ламарината): " + best.L + " × " + best.D + " мм." : "";
-        t.problems = g.ok ? [] : ["Стелажът не може да се направи с тези размери."];
-        { const box = q('.f-errors'); box.hidden = !t.problems.length; box.innerHTML = t.problems.length ? '<b>Стелажът не може да се направи така:</b><ul>' + t.problems.map(x => '<li>' + esc(x) + '</li>').join("") + '</ul>' : ""; }
-        t.specText = "🔧 СТЕЛАЖ\n──────────────\nРазмер:     " + v.L + " × " + v.D + " × " + v.H + " мм\nРафтове:    " + g.n + " (на " + g.tops.map(y => rf(y)).join(", ") + " мм)\nКрака:      6, профил 30 × 30\nБрой:       " + v.qty + "\n";
+        const ov = !!(t.tpl && t.tpl.over), nSel = +q('.f-svN').value || 0;
+        const v = ov ? { kind:"over", L:num('.f-svL', 400, 2400, 1200), D:num('.f-svD', 200, 800, 400), H:num('.f-svH', 150, 1000, 300), n:Math.max(1, Math.min(6, nSel || 2)), gaps:"", qty:num('.f-svQty', 1, 50, 1) }
+                     : { kind:"shelv", L:num('.f-svL', 800, 3000, 2360), D:num('.f-svD', 300, 900, 550), H:num('.f-svH', 600, 2200, 1800), n:nSel, qty:num('.f-svQty', 1, 50, 1) };
+        // надстройка: допълнителни настройки — височините между рафтовете (отдолу нагоре, първата — от масата); сборът им е височината
+        const adv = ov && q('.f-svAdv').checked, gb = q('.f-svGaps');
+        q('.f-svAdvBox').hidden = !ov; gb.hidden = !adv; q('.f-svHrow').hidden = adv;
+        if(adv){ let ins = [...gb.querySelectorAll('input')];
+          if(ins.length !== v.n){ const old = ins.map(x => +x.value || 0), eq = Math.round(v.H / v.n);
+            gb.innerHTML = Array.from({ length:v.n }, (_, k) => '<div><label>' + (k ? k + 1 + "-ви рафт — от " + k + "-ви" : "1-ви рафт — от масата") + ' <span class="hint">(мм)</span></label><input type="number" class="f-svGap" min="60" max="800" step="10" value="' + (old[k] || eq) + '"></div>').join("");
+            gb.querySelectorAll('input').forEach(el => { el.addEventListener('input', renderAll); el.addEventListener('change', renderAll); }); ins = [...gb.querySelectorAll('input')]; }
+          const gs = ins.map(x => Math.max(60, Math.min(800, Math.round(+x.value || 0)))); v.gaps = gs.join(","); v.H = gs.reduce((a, b) => a + b, 0); q('.f-svH').value = v.H; }
+        const pv = Object.assign({}, SHELV_STD, v), g = shelvGeo(pv), sh = shelvSheets(g.bw, g.bh, g.nBlanks); t.vals = v;
+        q('.f-svNlbl').textContent = ov ? "Брой нива (рафтове)" : "Брой рафтове";
+        q('.f-svN').querySelector('option[value=""]').hidden = ov;
+        svgInto(q('.draw'), shelvSvg(pv, { uid:"svc" + i }));
+        q('.f-svInfo').textContent = ov
+          ? g.n + (g.n === 1 ? " ниво" : " нива") + " — рафтовете на " + g.tops.map(y => rf(y)).join(", ") + " мм от масата · 4 крака от профил 30×30 на " + rf(g.inset) + " мм от ръбовете — стъпват на плота · горният рафт е цял, долните — между краката · инокс 1.5 мм с кант " + g.e + " мм."
+          : g.n + (g.n === 1 ? " рафт" : " рафта") + " — на " + g.tops.map(y => rf(y)).join(", ") + " мм от пода (" + rf(g.gap) + " мм светло между тях) · 6 крака от профил 30×30 · рафтове от инокс 1.5 мм с кант " + g.e + " мм.";
+        const best = ov ? null : shelvBestSize(pv);
+        q('.f-svBest').textContent = ov ? "" : sh.util >= 0.9 ? "✓ Размерът е изгоден — ламарината се използва почти без отпадък." : best ? "Най-изгоден размер (без отпадък от ламарината): " + best.L + " × " + best.D + " мм." : "";
+        const nm = ov ? "Надстройката" : "Стелажът";
+        t.problems = g.ok ? [] : [g.n > 1 && g.gap < 60 ? "Рафтовете са твърде близо един до друг (" + rf(g.gap) + " мм светло) — " + (ov ? "увеличете височината или намалете нивата." : "намалете броя на рафтовете.") : nm + " не може да се направи с тези размери."];
+        { const box = q('.f-errors'); box.hidden = !t.problems.length; box.innerHTML = t.problems.length ? '<b>' + nm + ' не може да се направи така:</b><ul>' + t.problems.map(x => '<li>' + esc(x) + '</li>').join("") + '</ul>' : ""; }
+        t.specText = ov ? "🔧 НАДСТРОЙКА ЗА МАСА\n──────────────\nРазмер:     " + v.L + " × " + v.D + " × " + v.H + " мм\nНива:       " + g.n + " (на " + g.tops.map(y => rf(y)).join(", ") + " мм от масата)\nКрака:      4, профил 30 × 30, на " + rf(g.inset) + " мм от ръбовете\nБрой:       " + v.qty + "\n"
+          : "🔧 СТЕЛАЖ\n──────────────\nРазмер:     " + v.L + " × " + v.D + " × " + v.H + " мм\nРафтове:    " + g.n + " (на " + g.tops.map(y => rf(y)).join(", ") + " мм)\nКрака:      6, профил 30 × 30\nБрой:       " + v.qty + "\n";
         return;
       }
       if(t.kind === "cstand"){   // стойка за конвектомат: размери, 1 или 2 отделения; нивата — колкото тави се събират
@@ -1123,7 +1157,7 @@
     else { x.fillStyle="#1552c7"; x.font="bold 46px Arial,sans-serif"; x.fillText("KONVEKTOMAT.STORE",70,96); }
     if(label){ x.textAlign="right"; x.fillStyle="#64748b"; x.font="22px Arial,sans-serif"; x.fillText(label, W-70, 104); x.textAlign="left"; }
     x.fillStyle="#64748b"; x.font="26px Arial,sans-serif";
-    x.fillText(t.kind === "rack" ? "Стойка за тави за миялна машина — инокс" : t.kind === "cstand" ? "Стойка за конвектомат — инокс" : t.kind === "shelv" ? "Стелаж — инокс" : t.kind === "cab" ? "Шкаф — инокс" : "Маса по поръчка — инокс",70,150);
+    x.fillText(t.kind === "rack" ? "Стойка за тави за миялна машина — инокс" : t.kind === "cstand" ? "Стойка за конвектомат — инокс" : t.kind === "shelv" ? (t.vals && t.vals.kind === "over" ? "Надстройка за маса — инокс" : "Стелаж — инокс") : t.kind === "cab" ? "Шкаф — инокс" : "Маса по поръчка — инокс",70,150);
     const dyimg=180;
     x.strokeStyle="#d5dde7"; x.strokeRect(70,dyimg,dw,dh);
     x.drawImage(drawImg,70,dyimg,dw,dh);
@@ -1265,7 +1299,7 @@
     const v = t.vals, k = kindOf(t);
     if(k === "cstand") return { qty:v.qty, top:v.top, sections:v.sections, side:v.side, L:v.L, D:v.D, H:v.H };
     if(k === "cab") return { qty:v.qty, L:v.L, D:v.D, H:v.H, shelves:v.shelves, w_back:v.w_back, w_left:v.w_left, w_right:v.w_right, w_front:v.w_front };
-    if(k === "shelv") return { qty:v.qty, L:v.L, D:v.D, H:v.H };
+    if(k === "shelv") return Object.assign({ qty:v.qty, L:v.L, D:v.D, H:v.H }, v.kind === "over" ? { kind:"over", n:v.n, gaps:v.gaps || "", legs:4 } : +v.n > 0 ? { n:v.n } : {});
     if(k === "rack") return Object.assign({}, RACK_STD, { qty:v.qty });
     return tableSnap(v);
   }
@@ -1417,7 +1451,7 @@
     (order.cstands||[]).forEach(r=>{ const q=Math.max(1,Math.round(+r.qty||1)), per=cstandClient(r).client;   // стойка за конвектомат
       total+=per*q; lines.push({label:"Стойка за конвектомат"+(q>1?" × "+q:""), amount:per*q}); });
     (order.shelvs||[]).forEach(r=>{ const q=Math.max(1,Math.round(+r.qty||1)), per=shelvClient(r).client;   // стелаж
-      total+=per*q; lines.push({label:"Стелаж"+(q>1?" × "+q:""), amount:per*q}); });
+      total+=per*q; lines.push({label:(r.kind === "over" ? "Надстройка" : "Стелаж")+(q>1?" × "+q:""), amount:per*q}); });
     (order.cabs||[]).forEach(r=>{ const q=Math.max(1,Math.round(+r.qty||1)), per=cabClient(r).client;   // шкаф
       total+=per*q; lines.push({label:"Шкаф"+(q>1?" × "+q:""), amount:per*q}); });
     const pc=promoOf(order.promo);
@@ -1679,20 +1713,45 @@
      другите — по равно между тях, с поне clear мм светло. Размерът е такъв, че заготовките да се режат от листа без фира (2360 × 550 → по 4 половинки на лист 2500 × 1250). */
   const SHELV_STD = { L:2360, D:550, H:1800, bottom:450, clear:350, prof:30, edge:30, ret:12, legs:6 };
   // legs: 2 → надстройка: само 2 крака отзад (до стената, стъпват на пода), рафтовете са цели (не половинки) и се закрепват за стената
+  // n: брой рафтове по избор (0/празно = колкото се събират с поне clear мм светло), по равно от bottom до височината
+  // kind "over" — надстройка за маса: стъпва на работния плот; 4 крака на inset (20) мм от ръбовете; n нива — по равно до височината
+  //   или по gaps (мм между рафтовете отдолу нагоре, първото — от масата; сборът им е височината); горният рафт е цял, върху краката,
+  //   долните — между краката (очертанието им е по външните страни на краката, като долния плот на маса)
+  const shelvGaps = p => String(p.gaps || "").split(/[,;\s]+/).map(Number).filter(x => isFinite(x) && x > 0);
   function shelvGeo(p){
     const n = (k, d) => { const v = +p[k]; return isFinite(v) && v > 0 ? v : d; };
-    const L = n("L", 2360), D = n("D", 550), H = n("H", 1800), pr = n("prof", 30), e = n("edge", 30), r = n("ret", 12), bottom = n("bottom", 450), clear = n("clear", 350);
+    const over = p.kind === "over", r1 = v => Math.round(v * 10) / 10;
+    const L = n("L", 2360), D = n("D", 550), pr = n("prof", 30), e = n("edge", 30), r = n("ret", 12), bottom = over ? 0 : n("bottom", 450), clear = n("clear", 350);
+    let H = n("H", 1800);
     const f = e + Math.max(0, r - PRICE.stretch) - PRICE.shelfCut / 2;     // широчина на кант+сгъвка в заготовката (минус намалението)
-    // най-горният рафт е на височината (краката свършват с него); между долния и горния — по равно, с поне clear мм светло
-    const nn = Math.min(30, H - bottom >= clear + e ? Math.floor((H - bottom) / (clear + e)) + 1 : 1), pitch = nn > 1 ? (H - bottom) / (nn - 1) : 0, tops = [];
-    for(let i = 0; i < nn; i++) tops.push(nn > 1 ? bottom + i * pitch : H);
-    const gap = nn > 1 ? pitch - e : 0;   // светло между рафтовете
-    const nLegs = +p.legs === 2 || +p.legs === 4 ? +p.legs : 6, legs2 = nLegs === 2, whole = nLegs < 6;   // 4 крака — в ъглите, рафтовете цели
+    const tops = [];
+    if(over){
+      const lv = Math.max(1, Math.min(6, Math.round(+p.n || 2))), gs = shelvGaps(p);
+      if(gs.length === lv){ let y = 0; gs.forEach(v => { y += v; tops.push(r1(y)); }); H = r1(y); }
+      else for(let i = 1; i <= lv; i++) tops.push(r1(H * i / lv));
+    }else{
+      // най-горният рафт е на височината (краката свършват с него); между долния и горния — по равно, с поне clear мм светло (или колкото са поискани)
+      const auto = Math.min(30, H - bottom >= clear + e ? Math.floor((H - bottom) / (clear + e)) + 1 : 1);
+      const nn = +p.n > 0 ? Math.max(1, Math.min(30, Math.round(+p.n))) : auto, pt = nn > 1 ? (H - bottom) / (nn - 1) : 0;
+      for(let i = 0; i < nn; i++) tops.push(nn > 1 ? r1(bottom + i * pt) : H);
+    }
+    const steps = tops.map((y, i) => y - (i ? tops[i - 1] : over ? 0 : -1e9)).filter(v => v < 1e8);
+    const pitch = tops.length > 1 ? Math.min(...steps.slice(over ? 1 : 0)) : 0, gap = over ? Math.min(...steps) - e : tops.length > 1 ? pitch - e : 0;   // светло между рафтовете (най-малкото)
+    const nLegs = over ? 4 : +p.legs === 2 || +p.legs === 4 ? +p.legs : 6, legs2 = nLegs === 2, whole = nLegs < 6;   // 4 крака — в ъглите, рафтовете цели
+    const inset = over ? (+p.inset >= 0 && p.inset !== "" && p.inset != null ? +p.inset : 20) : 0;
     const half = whole ? L : L / 2, bw = half + 2 * f, bh = D + 2 * f, n2 = (whole ? 1 : 2) * tops.length;   // заготовка на половинка (при 2 и 4 крака — на цял рафт)
-    const legsX = whole ? [0, L - pr] : [0, (L - pr) / 2, L - pr], legsZ = legs2 ? [D - pr] : [0, D - pr];
-    return { L, D, H, pr, e, r, f, bottom, clear, gap, pitch, tops, n:tops.length, half, bw, bh, nBlanks:n2, legsX, legsZ, legLen:H, legs2, whole, nLegs,
-             notchEnd:f + pr, notchMid:f + pr / 2, notchFront:f, ok:tops.length > 0 && D > (legs2 ? pr : 2 * pr) + 50 && half > (whole ? 2 * pr + 100 : 1.5 * pr + 50) };
+    const legsX = over ? [inset, L - inset - pr] : whole ? [0, L - pr] : [0, (L - pr) / 2, L - pr], legsZ = over ? [inset, D - inset - pr] : legs2 ? [D - pr] : [0, D - pr];
+    // заготовките по групи (еднакви): при надстройка — горният рафт (цял) и долните (между краката)
+    const Ll = L - 2 * inset, Dl = D - 2 * inset;
+    const groups = over ? [{ name:"Горен рафт", bw, bh, n:1, plateL:L, plateD:D, leg:0 }].concat(tops.length > 1 ? [{ name:"Долен рафт (между краката)", bw:Ll + 2 * f, bh:Dl + 2 * f, n:tops.length - 1, plateL:Ll, plateD:Dl, leg:pr }] : [])
+      : [{ name:whole ? "Рафт" : "Рафт — половинка", bw, bh, n:n2, plateL:half, plateD:D, leg:pr }];
+    const ok = over ? tops.length > 0 && Ll > 2 * pr + 100 && Dl > 2 * pr + 50 && gap >= 60
+      : tops.length > 0 && D > (legs2 ? pr : 2 * pr) + 50 && half > (whole ? 2 * pr + 100 : 1.5 * pr + 50) && (tops.length < 2 || gap >= 60);
+    return { L, D, H, pr, e, r, f, bottom, clear, gap, pitch, tops, n:tops.length, half, bw, bh, nBlanks:groups.reduce((a, q) => a + q.n, 0), groups, legsX, legsZ, legLen:over ? H - 1.5 : H, legs2, whole, nLegs, over, inset,
+             notchEnd:f + pr, notchMid:f + pr / 2, notchFront:f, ok };
   }
+  // кг ламарина за всички рафтове (1.5 мм)
+  const shelvSheetKg = g => g.groups.reduce((a, q) => a + q.n * q.bw * q.bh, 0) / 1e6 * 1.5 * 7.93;
   // еднакви заготовки → най-изгодният нов лист: колко се събират на лист (в мрежа), колко листа, цена (над 2/3 от лист — цял, иначе по площ), използване
   function shelvSheets(bw, bh, count){
     const K = PRICE.kerf, opts = [];
@@ -1722,7 +1781,7 @@
     opt = opt || {}; const g = shelvGeo(p), boxes = [];
     const B = (x, y, z, w, h, d, kind) => { if(w > 0.1 && h > 0.1 && d > 0.1) boxes.push({ x0:x, y0:y, z0:z, x1:x + w, y1:y + h, z1:z + d, kind }); };
     // половинките стигат до края и се срещат по средата (без празнина); краката минават през изрезите в ъглите → краката — на парчета между рафтовете
-    g.tops.forEach(y => B(0, y - g.e, 0, g.L, g.e, g.D, "sh"));   // на чертежа — без цепката между половинките
+    g.tops.forEach((y, i) => g.over && i < g.n - 1 ? B(g.inset, y - g.e, g.inset, g.L - 2 * g.inset, g.e, g.D - 2 * g.inset, "sh") : B(0, y - g.e, 0, g.L, g.e, g.D, "sh"));   // на чертежа — без цепката между половинките; надстройка: долните — между краката
     const cuts = [0]; g.tops.forEach(y => cuts.push(y - g.e, y)); cuts.push(g.H);
     g.legsX.forEach(x => g.legsZ.forEach(z => { for(let i = 0; i < cuts.length; i += 2) B(x, cuts[i], z, g.pr, Math.min(g.H, cuts[i + 1]) - cuts[i], g.pr, "leg"); }));
     const P = (x, y, z) => ({ x:(x - z) * 0.866, y:(x + z) * 0.5 - y });
@@ -1765,9 +1824,11 @@
   function shelvParts(p){
     const g = shelvGeo(Object.assign({}, SHELV_STD, p || {})), sh = shelvSheets(g.bw, g.bh, g.nBlanks), tubeM = g.nLegs * g.legLen / 1000;
     const joints = (g.legs2 ? 2 : 4) * g.nBlanks, wcm = 2 * g.pr / 10, bends = 8 * g.nBlanks;   // половинка — заварена на 4 крака (цял рафт при 2 крака — на 2); 4 канта + 4 сгъвки
-    const lines = [["Лист 1.5 мм — " + g.nBlanks + (g.whole ? " рафта " : " половинки ") + rf(g.bw) + "×" + rf(g.bh), sh.sheets + " × лист " + sh.W + "×" + sh.H + " (по " + sh.per + " на лист, използване " + Math.round(sh.util * 100) + "%)", sh.cost],
+    const lines = g.groups.map(q => { const s2 = shelvSheets(q.bw, q.bh, q.n);   // по група еднакви заготовки
+      return ["Лист 1.5 мм — " + q.n + (g.over ? " × " + q.name.toLowerCase() + " " : g.whole ? " рафта " : " половинки ") + rf(q.bw) + "×" + rf(q.bh), s2.sheets + " × лист " + s2.W + "×" + s2.H + " (по " + s2.per + " на лист, използване " + Math.round(s2.util * 100) + "%)", s2.cost]; }).concat([
                    ["Профил " + g.pr + "×" + g.pr, g.nLegs + " крака × " + rf(g.legLen) + " = " + rf(tubeM) + " м × " + PRICE.tubeM.toFixed(2) + " €/м", tubeM * PRICE.tubeM],
-                   ["Капачки на краката", 2 * g.nLegs + " × " + PRICE.capEach.toFixed(2) + " € (отдолу и отгоре)", 2 * g.nLegs * PRICE.capEach]];
+                   g.over ? ["Капачки на краката", g.nLegs + " × " + PRICE.capEach.toFixed(2) + " € (отдолу)", g.nLegs * PRICE.capEach]
+                          : ["Капачки на краката", 2 * g.nLegs + " × " + PRICE.capEach.toFixed(2) + " € (отдолу и отгоре)", 2 * g.nLegs * PRICE.capEach]]);
     // двете половинки на рафт се заваряват една за друга между средните крака: челата отпред и отзад (по канта) + прихватки 2 см през 10 см по фугата
     const jCm = g.whole ? 0 : 2 * g.e / 10 + 2 * Math.ceil(Math.max(0, g.D - 2 * g.pr) / 100), nSh = g.tops.length;
     const labour = [["Заварки", joints + " шева × " + rf(wcm) + " см × " + PRICE.weldPerCm.toFixed(2) + " €", joints * wcm * PRICE.weldPerCm],

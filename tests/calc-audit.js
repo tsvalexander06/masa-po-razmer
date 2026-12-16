@@ -156,7 +156,7 @@ function audit(arg){
 
   // ===== 3) клиентски поръчки (класически вид — ?classic=1): всеки шаблон, с различни размери; цената в админа = цената на клиента =====
   if(!only || only === 'client'){
-    const TPL = ['work', 'wall', 'sink', 'two', 'standgn', 'gn', 'cstand2', 'cstand1', 'cab', 'shelv', 'rack', 'six'];
+    const TPL = ['work', 'wall', 'sink', 'two', 'standgn', 'gn', 'cstand2', 'shelv', 'over', 'rack', 'six'];
     const SZ = { table:['.f-L', '.f-D', '.f-H'], cab:['.f-cbL', '.f-cbD', '.f-cbH'], shelv:['.f-svL', '.f-svD', '.f-svH'] };
     const runs = TPL.map(t => [t]).concat(TPL.map(t => [t, true]), [[TPL, false]]);
     for(const [tp, vary] of runs){ const ctx = await b.newContext({ acceptDownloads:true, viewport:{ width:1000, height:1300 } });
@@ -167,7 +167,7 @@ function audit(arg){
       for(let i = 0; i < list.length; i++){ if(i) await c.click('#addTable'); await c.waitForTimeout(120);
         const card = c.locator('.tableCard').nth(i); await card.locator('.tplCard[data-tpl="' + list[i] + '"]').click(); await c.waitForTimeout(200);
         if(vary){ for(const sel of Object.values(SZ)){ const f = card.locator(sel[0]); if(!(await f.count()) || !(await f.isVisible())) continue;
-          const v = sel[0] === '.f-cbL' ? [ri(700, 1400), ri(500, 800), ri(700, 1000)] : sel[0] === '.f-svL' ? [ri(1000, 2500), ri(400, 600), ri(1400, 2000)] : [ri(600, 2000), ri(500, 850), ri(750, 950)];
+          const v = sel[0] === '.f-cbL' ? [ri(700, 1400), ri(500, 800), ri(700, 1000)] : sel[0] === '.f-svL' && list[i] === 'over' ? [ri(800, 1800), ri(300, 600), ri(200, 500)] : sel[0] === '.f-svL' ? [ri(1000, 2500), ri(400, 600), ri(1400, 2000)] : [ri(600, 2000), ri(500, 850), ri(750, 950)];
           for(let j = 0; j < 3; j++){ const el = card.locator(sel[j]); if(await el.isVisible() && await el.isEnabled()){ await el.fill(String(v[j])); await el.dispatchEvent('input'); await el.dispatchEvent('change'); } } } }
       }
       await c.fill('#name', 'Тест'); await c.fill('#phone', '0888 1'); if(await c.locator('#calc').isVisible()) await c.click('#calc'); await c.waitForTimeout(300);
@@ -181,7 +181,7 @@ function audit(arg){
   }
   // ===== 4) магазин (количка): няколко продукта → количка (бройки) → поръчка → PDF; цената в админа = общата в количката =====
   if(!only || only === 'client' || only === 'shop'){
-    const SHOPS = [['cstand2', 'cstand1', 'work'], ['sink', 'rack', 'cab', 'shelv'], ['wall', 'two', 'six', 'gn', 'standgn'], ['standgn', 'rack']];
+    const SHOPS = [['cstand2', 'over', 'work'], ['sink', 'rack', 'shelv', 'over'], ['wall', 'two', 'six', 'gn', 'standgn'], ['standgn', 'rack']];
     for(const list of SHOPS){ const ctx = await b.newContext({ acceptDownloads:true, viewport:{ width:1000, height:1300 } });
       const c = await ctx.newPage(); c.on('pageerror', e => errs.push('shop: ' + e.message)); const P = [];
       await c.addInitScript(() => { delete Navigator.prototype.share; delete Navigator.prototype.canShare; try{ localStorage.setItem('mpr-consent-marketing', 'denied'); }catch(e){} });
@@ -190,7 +190,7 @@ function audit(arg){
         await card.locator('.tplCard[data-tpl="' + list[i] + '"]').click(); await c.waitForTimeout(200);
         const amt = +((await card.locator('.f-buyAmt').textContent()).match(/([\d.]+)/) || [])[1];
         if(!(amt > 0)) P.push(list[i] + ': няма цена в картата');
-        const FIX = { cstand2:400, cstand1:370, rack:125 };   // фиксирани цени
+        const FIX = { cstand2:400, rack:125 };   // фиксирани цени
         if(FIX[list[i]] && Math.abs(amt - FIX[list[i]]) > 0.001) P.push(list[i] + ': ' + amt + ' вместо ' + FIX[list[i]]);
         if(list[i] === 'standgn' && i === 0){ await card.locator('.f-sgBase').check(); await card.locator('.f-sgHsel').selectOption('900'); await c.waitForTimeout(150); }   // с долен плот, 900
         const amt2 = +((await card.locator('.f-buyAmt').textContent()).match(/([\d.]+)/) || [])[1];
