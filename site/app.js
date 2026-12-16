@@ -27,7 +27,8 @@
   const TPL = `
     <h2><span class="num" style="margin-right:auto">Маса</span><button class="rm" type="button">✕ Премахни</button></h2>
     <div class="tplBox">
-      <div class="tplHead"><h1 class="tplTitle">Изделия от инокс по ваш размер</h1><span class="hint">Маси, стойки за конвектомат, стелажи, надстройки и колички — изберете продукт, нагласете размерите и поръчайте.</span></div>
+      <div class="tplHead tplHero"><span class="heroKick">Неръждаема стомана · по поръчка</span><h1 class="tplTitle">Изделия от инокс по ваш размер</h1><span class="hint">Маси, стойки за конвектомат, стелажи и надстройки — изберете модел, сменете размерите и вижте цената веднага.</span>
+        <ul class="heroPerks"><li><b>1</b>Изберете модел</li><li><b>2</b>Въведете размерите в мм</li><li><b>3</b>Вижте 3D чертеж и цена</li><li><b>4</b>Поръчайте — доставка с Еконт</li></ul></div>
       <nav class="tplCats" aria-label="Категории"></nav>
       <div class="tplGrid"></div>
     </div>
@@ -328,15 +329,39 @@
   }
   // фиксирана цена на продукта (стандартната стойка с 2 отделения) — показва се още на картинката
   const tpFixedPrice = tp => { if(tp && tp.rack) return rackFixed(RACK_STD) || 0; if(!tp || !tp.cstand) return 0; const c = cstandClient(Object.assign({}, CSTAND_STD, tp.cstand)); return c.fixed ? c.client : 0; };
+  // цената и размерът на шаблона с примерните размери — същото изчисление като в страницата на продукта (карта извън страницата)
+  let previewT = null; const tpPrevCache = {};
+  function tpPreview(tp){
+    if(tpPrevCache[tp.id]) return tpPrevCache[tp.id];
+    const card = document.createElement('div'); card.className = 'card tableCard'; card.innerHTML = TPL; const t = { card }; let r = { price:0, dims:"" };
+    previewT = t;
+    try{ applyTemplate(t, tp); renderAll();
+      const v = t.vals || {}; if(v.L && v.D && v.H) r.dims = v.L + " × " + v.D + " × " + v.H + " мм";
+      if(!(t.problems && t.problems.length)){ const p = priceFor(itemOrderOf(kindOf(t), snapOf(t), 1)); r.price = p ? p.total : 0; } }
+    catch(e){} finally{ previewT = null; }
+    return (tpPrevCache[tp.id] = r);
+  }
+  const CAT_INFO = {   // иконка и кратко описание на категорията
+    tables:{ sub:"Работни, до стена, с мивка, със стелаж GN", ico:'<path d="M3 8h18M5 8v11M19 8v11M5 14h14"/>' },
+    conv:{ sub:"За конвектомат — с тави GN 1/1 и плот", ico:'<rect x="4" y="3" width="16" height="9" rx="1.5"/><path d="M7 12v9M17 12v9M7 15h10M7 18h10"/>' },
+    shelves:{ sub:"Стелажи за склад и надстройки за маса", ico:'<path d="M5 3v18M19 3v18M5 6h14M5 11h14M5 16h14"/>' },
+    other:{ sub:"Стойки за тави и други", ico:'<path d="M4 18l8-12 8 12M7 14h10"/><circle cx="7" cy="20" r="1.4"/><circle cx="17" cy="20" r="1.4"/>' },
+  };
+  const icoSvg = p => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + p + '</svg>';
   function buildPicker(t){
     const grid = t.card.querySelector('.tplGrid');
-    const cardHtml = tp => '<button type="button" class="tplCard" data-tpl="' + tp.id + '"><svg class="tplPic" viewBox="0 0 560 420" xmlns="http://www.w3.org/2000/svg"></svg>' +
-      '<b>' + esc(tp.name) + '</b><span>' + esc(tp.desc) + '</span>' + (tpFixedPrice(tp) ? '<span class="tplPrice">' + esc(fmtMoney(tpFixedPrice(tp))) + '</span>' : '') + '</button>';
-    const free = '<button type="button" class="tplCard tplFree" data-tpl=""><span class="tplPlus">+</span><b>Започни от нулата</b><span>Обикновена маса — настройвате всичко сами</span></button>';
-    grid.innerHTML = CATS.map(([c, nm]) => { const l = TEMPLATES.filter(tp => tp.cat === c); if(!l.length) return "";
-      return '<section class="tplCat" id="cat-' + c + '" data-cat="' + c + '"><h3 class="tplCatName">' + esc(nm) + '</h3><div class="tplCatGrid">' + l.map(cardHtml).join("") + (c === "tables" ? free : "") + '</div></section>'; }).join("");
-    { const nav = t.card.querySelector('.tplCats'); if(nav) nav.innerHTML = CATS.filter(([c]) => TEMPLATES.some(tp => tp.cat === c)).map(([c, nm]) => '<button type="button" class="tplChip" data-go="' + c + '">' + esc(nm) + '</button>').join("");
-      if(nav) nav.querySelectorAll('[data-go]').forEach(b => b.addEventListener('click', () => { const sec = grid.querySelector('[data-cat="' + b.dataset.go + '"]'); if(sec) sec.scrollIntoView({ behavior:"smooth", block:"start" }); })); }
+    const cardHtml = tp => { const pv = tpPreview(tp), fx = tpFixedPrice(tp);
+      return '<button type="button" class="tplCard" data-tpl="' + tp.id + '"><span class="tplPicWrap"><svg class="tplPic" viewBox="0 0 560 420" xmlns="http://www.w3.org/2000/svg"></svg>' + (fx ? '<span class="tplBadge">Фиксирана цена</span>' : '') + '</span>' +
+        '<span class="tplBody"><b>' + esc(tp.name) + '</b><span class="tplDesc">' + esc(tp.desc) + '</span>' + (pv.dims ? '<span class="tplDims">' + icoSvg('<path d="M3 17L17 3l4 4L7 21z"/><path d="M7 13l2 2M10 10l2 2M13 7l2 2"/>') + esc(pv.dims) + '</span>' : '') +
+        '<span class="tplFoot"><span class="tplPrice">' + (pv.price ? esc(fmtMoney(pv.price)) : 'Цена веднага') + '</span><span class="tplGo">' + icoSvg('<path d="M9 5l7 7-7 7"/>') + '</span></span></span></button>'; };
+    const free = '<button type="button" class="tplCard tplFree" data-tpl=""><span class="tplPlus">+</span><b>Започни от нулата</b><span class="tplDesc">Обикновена маса — всички размери и опции по ваш избор</span></button>';
+    grid.innerHTML = CATS.map(([c, nm]) => { const l = TEMPLATES.filter(tp => tp.cat === c); if(!l.length) return ""; const ci = CAT_INFO[c] || {}, n = l.length + (c === "tables" ? 1 : 0);
+      return '<section class="tplCat" id="cat-' + c + '" data-cat="' + c + '"><div class="tplCatHead"><span class="tplCatIco">' + icoSvg(ci.ico || "") + '</span><div class="tplCatTxt"><h3 class="tplCatName">' + esc(nm) + '</h3><span class="tplCatSub">' + esc(ci.sub || "") + '</span></div>' +
+        '<span class="tplCatNav"><button type="button" class="tplArr" data-dir="-1" aria-label="Назад">' + icoSvg('<path d="M15 5l-7 7 7 7"/>') + '</button><button type="button" class="tplArr" data-dir="1" aria-label="Напред">' + icoSvg('<path d="M9 5l7 7-7 7"/>') + '</button></span></div>' +
+        '<div class="tplRow">' + l.map(cardHtml).join("") + (c === "tables" ? free : "") + '</div>' + (n > 1 ? '<div class="tplSwipe">' + n + ' модела · плъзнете настрани →</div>' : '') + '</section>'; }).join("");
+    grid.querySelectorAll('.tplArr').forEach(b => b.addEventListener('click', () => { const row = b.closest('.tplCat').querySelector('.tplRow'); row.scrollBy({ left:+b.dataset.dir * row.clientWidth * 0.8, behavior:"smooth" }); }));
+    { const nav = t.card.querySelector('.tplCats'); if(nav){ nav.innerHTML = CATS.filter(([c]) => TEMPLATES.some(tp => tp.cat === c)).map(([c, nm]) => '<button type="button" class="tplChip" data-go="' + c + '">' + icoSvg((CAT_INFO[c] || {}).ico || "") + esc(nm) + '</button>').join("");
+      nav.querySelectorAll('[data-go]').forEach(b => b.addEventListener('click', () => { const sec = grid.querySelector('[data-cat="' + b.dataset.go + '"]'); if(sec) sec.scrollIntoView({ behavior:"smooth", block:"start" }); })); } }
     grid.querySelectorAll('.tplCard[data-tpl]').forEach(btn => {
       const tp = TEMPLATES.find(x => x.id === btn.dataset.tpl);
       if(tp) tplPicture(btn.querySelector('svg'), tp);
@@ -866,12 +891,14 @@
 
   /* ---------- render everything ---------- */
   function renderAll(){
-    if(SHOP){ const co = view === "checkout";   // магазин: продуктите (един конфигуратор) или поръчката (количката + данни + изпращане)
+    const only = previewT;   // преглед за картата в каталога — само тази (извън страницата), без останалото
+    if(only){}
+    else if(SHOP){ const co = view === "checkout";   // магазин: продуктите (един конфигуратор) или поръчката (количката + данни + изпращане)
       $("tables").hidden = co; $("afterTables").hidden = !co; $("coCart").hidden = !co; $("backBtn").hidden = !(co || tables.some(t => t.picked)); $("addTable").style.display = "none"; $("calc").style.display = "none"; priceShown = co; }
     else {
       $("afterTables").hidden = !tables.some(t => t.picked);              // без избрана маса — нищо отдолу
       $("addTable").style.display = tables.some(t => !t.picked) ? "none" : ""; }
-    tables.forEach((t,i)=>{
+    (only ? [only] : tables).forEach((t,i)=>{
       const tn = tables.slice(0, i + 1).filter(isTableCard).length;   // номерът сред масите
       t.card.querySelector('.num').textContent = t.kind === "rack" ? "Стойка за тави" : t.kind === "cstand" ? "Стойка за конвектомат" : t.kind === "shelv" ? (t.tpl && t.tpl.over ? "Надстройка за маса" : "Стелаж") : t.kind === "cab" ? "Шкаф" : isSg(t) ? "Стойка за конвектомат с GN" : SHOP_MODE ? ((t.tpl && t.tpl.name) || "Маса") : "Маса "+tn;
       t.card.querySelector('.rm').style.display = tables.length>1 ? "inline-flex" : "none";
@@ -1015,6 +1042,7 @@
       { const box = t.card.querySelector('.f-errors'); box.hidden = !t.problems.length;
         box.innerHTML = t.problems.length ? '<b>Тази маса не може да се направи така:</b><ul>' + t.problems.map(x => '<li>' + esc(x) + '</li>').join("") + '</ul>' : ""; }
     });
+    if(only) return;
 
     tables.forEach(renderBuy);
     if(!SHOP) $("calc").style.display = allFixed() ? "none" : "";   // само продукти с фиксирана цена — цената се вижда веднага

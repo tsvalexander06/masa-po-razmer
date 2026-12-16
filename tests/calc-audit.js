@@ -187,8 +187,10 @@ function audit(arg){
       await c.addInitScript(() => { delete Navigator.prototype.share; delete Navigator.prototype.canShare; try{ localStorage.setItem('mpr-consent-marketing', 'denied'); }catch(e){} });
       await c.goto(BASE); await c.waitForSelector('.tplCard'); const card = c.locator('.tableCard').first(); let sum = 0;
       for(let i = 0; i < list.length; i++){
+        const cardP = +(((await card.locator('.tplCard[data-tpl="' + list[i] + '"] .tplPrice').textContent().catch(() => '')) || '').match(/([\d.]+)/) || [])[1];   // цената на картата в каталога
         await card.locator('.tplCard[data-tpl="' + list[i] + '"]').click(); await c.waitForTimeout(200);
         const amt = +((await card.locator('.f-buyAmt').textContent()).match(/([\d.]+)/) || [])[1];
+        if(!(Math.abs(cardP - amt) < 0.005)) P.push(list[i] + ': в каталога ' + cardP + ', в продукта ' + amt);
         if(!(amt > 0)) P.push(list[i] + ': няма цена в картата');
         const FIX = { cstand2:400, rack:125 };   // фиксирани цени
         if(FIX[list[i]] && Math.abs(amt - FIX[list[i]]) > 0.001) P.push(list[i] + ': ' + amt + ' вместо ' + FIX[list[i]]);
