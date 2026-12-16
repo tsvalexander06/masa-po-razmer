@@ -513,8 +513,8 @@
   // GN 1/1: направо между два крака само при тясна маса (до ≈ 585 мм); иначе масата е с 6 крака — стелажът е в празната част
   const isGnNarrow = t => !!(t && t.gn) && ((+t.L || 0) - 2 * (+t.legProfile || 30) - 345) < 180;
   const has6 = t => !!(t && (t.legs6 || (t.gn && !isGnNarrow(t))));
-  // страничен борд (с задния): сгъвка нагоре от същия плот отляво или отдясно — като задния (височина и подгъвка), без челна дъска от тази страна
-  const spSide = t => t && t.splashOn && (t.splashSide === "left" || t.splashSide === "right") ? t.splashSide : "";
+  // страничен борд: сгъвка нагоре от същия плот отляво или отдясно (със или без задния борд) — височина splashH и подгъвка (навън), без челна дъска от тази страна
+  const spSide = t => t && (t.splashSide === "left" || t.splashSide === "right") ? t.splashSide : "";
   const isFrame = t => !!(t && t.frame);   // рамка: само избрана в админа
   const omegaCount = t => 1;   // омеги: по 1 под всеки плот, каквато и да е масата
   // мивка: готов горен модул (купува се) + удължение (масичка), заварено отстрани; краката и долният плот — наши, общи за двете
@@ -534,6 +534,7 @@
     const hemDir = t.splashOn ? (t.hemDir === "wall" || t.hemDir === "front" || t.hemDir === "none" ? t.hemDir : "legacy") : "none";
     const hem = hemDir === "none" ? 0 : (num(t.hem) || +D.splashHem || 0);
     const hemIn = hemDir === "wall" ? hem : 0;           // влиза в общата дълбочина
+    const sHem = !spSide(t) ? 0 : t.splashOn ? hem : t.hemDir === "none" ? 0 : (num(t.hem) || +D.splashHem || 0);   // подгъвка на страничния борд
     const Dp = (+t.D || 0) - hemIn;                      // дълбочина на самия плот
     const dR = frame ? 0 : rT - D.topReturn;           // по-дълга сгъвка на плота → краката навътре
     // отпред (стандарт): челна дъска eT надолу + rF навътре + подгъвка hF нагоре (към плота); при рамка — само челна дъска
@@ -626,7 +627,7 @@
       if(shL >= span) omegas.push({ lvl, dir:"x", len:Math.max(0, shL - 2 * r), qty:1, z:omAt(1), at:omAt(1)[0] });
       else omegas.push({ lvl, dir:"y", len:Math.max(0, span - 2 * r), qty:1, z:omAt(1), at:r1(shX + shL / 2), from:front + r }); });
     return { frame, shelfFrame:sf, frameRails, shPad:sf ? fg : 0, hS, hB, hM, omN, omZ, omegas, omW:+D.omegaW || 190, frameLen:frameRails.reduce((a, r) => a + r.len * r.qty, 0), frameJoints:frameRails.reduce((a, r) => a + 2 * r.qty, 0),
-             eT, eB, eM, rT, rB, rM, rF, hF, hemDir, hem, hemIn, Dp, front, side, sideL, sideR, sideStd, back, minBack, span, shL, shD:span, shX, full, legAuto, legs,
+             eT, eB, eM, rT, rB, rM, rF, hF, hemDir, hem, hemIn, sHem, Dp, front, side, sideL, sideR, sideStd, back, minBack, span, shL, shD:span, shX, full, legAuto, legs,
              legs6, right, midX, bayAuto, nLegs:legs6 ? 6 : 4, prof,
              rails, railAll, railH, railFront, railX0, railX1, railLen:railSegs.reduce((a, v) => a + v, 0) * (railFront ? 2 : 1), railSegs, railD:rails ? Math.max(0, span - 2 * prof) : 0, railXs,
              railJoints:rails ? 2 * (railSegs.length * (railFront ? 2 : 1) + railXs.length) : 0,
@@ -715,9 +716,10 @@
     else box(0,h-tt,0,w,tt,d,TOP,FRONT,RIGHT);
     if(splashOn){ const bs=Math.max(0.03, splashH/1000), hm=g.hem/1000, sh=0.006;
       if(hm>0) box(0,h,g.hemDir==="front"?0:-hm,w,bs,hm+sh,TOP,FRONT,RIGHT);   // борд с подгъвка горе (към стената; „напред“ — само при стари поръчки)
-      else (sk&&ext>0 ? (sx0?[[0,ext],[sx0,sx1]]:[[0,sx1],[sx1,w]]) : [[0,w]]).forEach(([a,b])=>box(a,h,0,b-a,bs,sh,TOP,FRONT,RIGHT));
-      const ss=spSide(v);   // страничен борд — по цялата дълбочина, подгъвката навън
-      if(ss==="left") box(-hm,h,0,hm+sh,bs,d,TOP,FRONT,RIGHT); else if(ss==="right") box(w-sh,h,0,sh+hm,bs,d,TOP,FRONT,RIGHT); }   // без подгъвка: само ламарината нагоре (мивка: модул + удължение)
+      else (sk&&ext>0 ? (sx0?[[0,ext],[sx0,sx1]]:[[0,sx1],[sx1,w]]) : [[0,w]]).forEach(([a,b])=>box(a,h,0,b-a,bs,sh,TOP,FRONT,RIGHT));   // без подгъвка: само ламарината нагоре (мивка: модул + удължение)
+    }
+    { const ss=spSide(v), bs=Math.max(0.03,(+v.splashH||0)/1000), hm=g.sHem/1000, sh=0.006;   // страничен борд — по цялата дълбочина, подгъвката навън
+      if(ss==="left") box(-hm,h,0,hm+sh,bs,d,TOP,FRONT,RIGHT); else if(ss==="right") box(w-sh,h,0,sh+hm,bs,d,TOP,FRONT,RIGHT); }
 
     const off=Math.max(w,d,h)*0.16+0.05;
     function dim(a,b,lp,txt,anchor,dx,dy,ext){
@@ -1324,9 +1326,9 @@
     return joints*PRICE.weldTubeCm + (g.gnAngle ? g.gnLevels*4*PRICE.weldAngleCm : 0)   // GN: 2 винкела × 2 края на ниво
       + g.omegas.reduce((a,o)=>a+o.qty,0)*PRICE.weldOmegaCm*PRICE.omegaLabourPct/100   // омегите: по 2 см заварка на брой, трудът — на 50%
       + (sinkExtOf(t) ? (+t.D||0)/10 + 2*(+t.splashH||0)/10 : 0)   // удължение към мивката
-      + (spSide(t) ? (+t.splashH||0)/10 : 0); };   // страничен борд: ъгълът със задния борд се заварява   // удължение към мивката: по плота (дълбочината) + борда отпред и отзад
+      + (spSide(t) && t.splashOn ? (+t.splashH||0)/10 : 0); };   // страничен борд: ъгълът със задния борд се заварява   // удължение към мивката: по плота (дълбочината) + борда отпред и отзад
   const pBends  = t => { const fr=isFrame(t), g=tableGeo(t,PRICE), hs=g.hS>0?1:0, sp=t.splashOn?(g.hem>0?2:1):(fr?1:2+hs);   // тави: по 1 огъване на страна
-    const top=(fr?3:6+2*hs)+(g.hF>0?1:0)+sp - (spSide(t) ? (fr?1:2+hs)-(g.hem>0?2:1) : 0);   // страничен борд: вместо канта от тази страна — като задния борд   // отпред: + подгъвката; отстрани (и отзад без борд): + подгъвката   // мивка без удължение: плотът е готов — без огъвания
+    const top=(fr?3:6+2*hs)+(g.hF>0?1:0)+sp - (spSide(t) ? (fr?1:2+hs)-(g.sHem>0?2:1) : 0);   // страничен борд: вместо канта от тази страна — като задния борд   // отпред: + подгъвката; отстрани (и отзад без борд): + подгъвката   // мивка без удължение: плотът е готов — без огъвания
     const shelf=(on,h)=>on?(g.shelfFrame?4:8+(h>0?4:0)):0;
     return (isSink(t) && !sinkExtOf(t) ? 0 : top) + shelf(t.baseOn,g.hB) + shelf(t.midOn,g.hM) + g.omegas.reduce((a,o)=>a+o.qty,0)*PRICE.omegaBends*PRICE.omegaLabourPct/100; };   // омегите — трудът на 50%
   // заготовките на една маса (мм): плот и долните плотове
@@ -1335,7 +1337,7 @@
     const fl=(e,r,c,h)=>e+(r>0?r-P.stretch:0)+(h>0?h-P.stretch:0)-c, ft=fl(g.eT,g.rT,cT,g.hS), ff=fl(g.eT,g.rF,cT,g.hF);   // + подгъвката (отпред — hF)
     const back = t.splashOn ? (+t.splashH||0)+g.hem-cT : ft;
     const topL=isSink(t) ? sinkExtOf(t) : t.L;   // мивка: от нас е само удължението
-    const out=topL>0 ? [[topL+(spSide(t) ? ft+back : 2*ft), g.Dp+ff+back]] : [];   // страничен борд — същата развивка като задния
+    const out=topL>0 ? [[topL+(spSide(t) ? ft+(+t.splashH||0)+g.sHem-cT : 2*ft), g.Dp+ff+back]] : [];   // страничен борд — същата развивка като задния
     const shelf=(e,r,h)=>{ const f=fl(e,r,cS,h)+g.shPad; if(g.shL>0&&g.shD>0) out.push([g.shL+2*f, g.shD+2*f]); };
     if(t.baseOn) shelf(g.eB,g.rB,g.hB);
     if(t.midOn) shelf(g.eM,g.rM,g.hM);
