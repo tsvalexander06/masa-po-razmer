@@ -5,6 +5,11 @@
   let seq = 0;
   let priceShown = false;
   let ORDER_NO = "";  // авто номер — вижда се само като име на PDF файла и скрито за админа
+  // МАГАЗИН (тестово): всеки продукт се настройва и се добавя в количка, после — една поръчка за всичко.
+  // SHOP_MODE = false (или ?classic=1 в адреса) връща стария вид — калкулатор с „Калкулирай цена“.
+  const SHOP_MODE = true;
+  const SHOP = SHOP_MODE && !/[?&]classic=1(&|$)/.test(location.search);
+  let cart = [], view = "products", cartVer = 0;
 
   const CURRENCY = "€";
   const fmtMoney = v => (Math.round(v*100)/100).toFixed(2) + " " + CURRENCY;
@@ -181,9 +186,7 @@
       <select class="f-csHsel"><option value="550">550 мм</option><option value="700" selected>700 мм</option><option value="900">900 мм</option><option value="custom">друга височина</option></select>
       <div class="f-csHbox"><label>Височина <span class="hint">(мм, 400–1000)</span></label>
         <input type="number" class="f-csH" value="700" min="400" max="1000" step="10"></div>
-      <label>Отделения за тави GN 1/1</label>
-      <select class="f-csSec"><option value="2">2 — отляво и отдясно</option><option value="1">1 — само от едната страна</option></select>
-      <div class="f-csSideBox"><label>Отделението е</label>
+      <div class="f-csSideBox"><label>Отделението за тави GN 1/1 е <span class="hint">(от другата страна — рафт)</span></label>
         <select class="f-csSide"><option value="left">отляво (гледано отпред)</option><option value="right">отдясно (гледано отпред)</option></select></div>
       <p class="info f-csInfo"></p>
       <label>Брой</label>
@@ -228,6 +231,10 @@
       <label>Брой</label>
       <input type="number" class="f-rackQty" value="1" min="1" max="50" step="1">
     </div>
+    <div class="buyBox f-buy" hidden>
+      <div><span class="buyAmt f-buyAmt"></span><span class="hint f-buyNote"></span></div>
+      <button class="btn btn-cart f-addCart" type="button" hidden>Добави в количката</button>
+    </div>
     </div>
   `;
 
@@ -241,7 +248,7 @@
     { id:"standgn", name:"Стойка за конвектомат с GN", desc:"Ниска, със стелаж за тави GN 1/1 отдолу",       v:{ L:900, D:700, H:700, gn:true } },
     { id:"gn",      name:"Тясна маса със стелаж GN",   desc:"Тавите GN 1/1 влизат между двата крака",        v:{ L:420, D:650, baseOn:false, gn:true } },
     { id:"cstand2", name:"Стойка за конвектомат — 2 отделения", desc:"Плот отгоре, тави GN 1/1 отляво и отдясно", cstand:{ sections:2 }, v:{} },
-    { id:"cstand1", name:"Стойка за конвектомат — 1 отделение", desc:"Плот отгоре, тави GN 1/1 от едната страна", cstand:{ sections:1 }, v:{} },
+    { id:"cstand1", name:"Стойка за конвектомат — 1 отделение", desc:"Плот отгоре, тави GN 1/1 от едната страна, рафт от другата", cstand:{ sections:1 }, v:{} },
     { id:"cab",     name:"Шкаф",                       desc:"Масичка с 2 рафта и капак отзад — капаците по избор", cab:true, v:{} },
     { id:"shelv",   name:"Стелаж",                     desc:"Рафтове от инокс, 6 крака — за склад и хладилна камера", shelv:true, v:{} },
     { id:"rack",    name:"Стойка за тави за миялна",   desc:"Тавите на миялната машина стоят на ръб между праговете", rack:true, v:{} },
@@ -273,7 +280,7 @@
       t.tpl = tp; t.picked = true; showTplState(t); renderAll(); q('.tplChosen').scrollIntoView({ behavior:"smooth", block:"start" }); return; }
     if(t.kind === "shelv"){ const q = s => t.card.querySelector(s); q('.f-svL').value = SHELV_STD.L; q('.f-svD').value = SHELV_STD.D; q('.f-svH').value = SHELV_STD.H; q('.f-svQty').value = 1;
       t.tpl = tp; t.picked = true; showTplState(t); renderAll(); q('.tplChosen').scrollIntoView({ behavior:"smooth", block:"start" }); return; }
-    if(t.kind === "cstand"){ const q = s => t.card.querySelector(s); q('.f-csSec').value = String(tp.cstand.sections); q('.f-csQty').value = 1; q('.f-csHsel').value = "700";
+    if(t.kind === "cstand"){ const q = s => t.card.querySelector(s); q('.f-csSide').value = "left"; q('.f-csQty').value = 1; q('.f-csHsel').value = "700";
       t.tpl = tp; t.picked = true; showTplState(t); renderAll(); q('.tplChosen').scrollIntoView({ behavior:"smooth", block:"start" }); return; }
     if(t.kind === "rack"){ t.card.querySelector('.f-rackQty').value = 1; t.tpl = tp; t.picked = true; showTplState(t); renderAll();
       t.card.querySelector('.tplChosen').scrollIntoView({ behavior:"smooth", block:"start" }); return; }
@@ -294,10 +301,12 @@
     q('.tplBox').hidden = !!t.picked; q('.tplChosen').hidden = !t.picked; q('.tblBody').hidden = !t.picked;
     q('.tplName').textContent = t.tpl ? t.tpl.name : "по ваш избор";
   }
+  // фиксирана цена на продукта (стандартната стойка с 2 отделения) — показва се още на картинката
+  const tpFixedPrice = tp => { if(!tp || !tp.cstand) return 0; const c = cstandClient(Object.assign({}, CSTAND_STD, tp.cstand)); return c.fixed ? c.client : 0; };
   function buildPicker(t){
     const grid = t.card.querySelector('.tplGrid');
     grid.innerHTML = TEMPLATES.map(tp => '<button type="button" class="tplCard" data-tpl="' + tp.id + '"><svg class="tplPic" viewBox="0 0 560 420" xmlns="http://www.w3.org/2000/svg"></svg>' +
-      '<b>' + esc(tp.name) + '</b><span>' + esc(tp.desc) + '</span></button>').join("") +
+      '<b>' + esc(tp.name) + '</b><span>' + esc(tp.desc) + '</span>' + (tpFixedPrice(tp) ? '<span class="tplPrice">' + esc(fmtMoney(tpFixedPrice(tp))) + '</span>' : '') + '</button>').join("") +
       '<button type="button" class="tplCard tplFree" data-tpl=""><span class="tplPlus">+</span><b>Започни от нулата</b><span>Обикновена маса — настройвате всичко сами</span></button>';
     grid.querySelectorAll('.tplCard[data-tpl]').forEach(btn => {
       const tp = TEMPLATES.find(x => x.id === btn.dataset.tpl);
@@ -341,6 +350,7 @@
       card.remove();
       renderAll();
     });
+    card.querySelector('.f-addCart').addEventListener('click', () => addToCart(t));
     // шаблони: избор на вида, после нагласяне на размерите
     buildPicker(t);
     card.querySelector('.tplChange').addEventListener('click', () => { t.picked = false; showTplState(t); card.scrollIntoView({ behavior:"smooth", block:"start" }); });
@@ -805,8 +815,11 @@
 
   /* ---------- render everything ---------- */
   function renderAll(){
-    $("afterTables").hidden = !tables.some(t => t.picked);              // без избрана маса — нищо отдолу
-    $("addTable").style.display = tables.some(t => !t.picked) ? "none" : "";
+    if(SHOP){ const co = view === "checkout";   // магазин: продуктите (един конфигуратор) или поръчката (количката + данни + изпращане)
+      $("tables").hidden = co; $("afterTables").hidden = !co; $("coCart").hidden = !co; $("addTable").style.display = "none"; $("calc").style.display = "none"; priceShown = co; }
+    else {
+      $("afterTables").hidden = !tables.some(t => t.picked);              // без избрана маса — нищо отдолу
+      $("addTable").style.display = tables.some(t => !t.picked) ? "none" : ""; }
     tables.forEach((t,i)=>{
       const tn = tables.slice(0, i + 1).filter(isTableCard).length;   // номерът сред масите
       t.card.querySelector('.num').textContent = t.kind === "rack" ? "Стойка за тави" : t.kind === "cstand" ? "Стойка за конвектомат" : t.kind === "shelv" ? "Стелаж" : t.kind === "cab" ? "Шкаф" : "Маса "+tn;
@@ -842,17 +855,17 @@
         const q = s => t.card.querySelector(s), num = (s, a, b, d) => Math.max(a, Math.min(b, Math.round(+q(s).value || d)));
         const hs = q('.f-csHsel').value, custom = hs === "custom"; q('.f-csHbox').style.display = custom ? "" : "none";   // размерът е стандартен 840 × 700; височина 550 / 700 / 900 или друга
         const v = { kind:"cstand", top:"tray", L:840, D:700, H:custom ? num('.f-csH', 400, 1000, 700) : +hs,
-          sections:q('.f-csSec').value === "1" ? 1 : 2, side:q('.f-csSide').value === "right" ? "right" : "left", qty:num('.f-csQty', 1, 20, 1) };
+          sections:t.tpl && t.tpl.cstand && +t.tpl.cstand.sections === 1 ? 1 : 2, side:q('.f-csSide').value === "right" ? "right" : "left", qty:num('.f-csQty', 1, 20, 1) };
         const g = cstandGeo(v); t.vals = v;
         q('.f-csSideBox').style.display = v.sections === 1 ? "" : "none";
         svgInto(q('.draw'), cstandSvg(v, { uid:"csc" + i }));
         q('.f-csInfo').textContent = g.lv + (g.lv === 1 ? " ниво" : " нива") + " — " + g.lv + " тави GN 1/1 в отделение" + (g.nSec === 2 ? " (общо " + 2 * g.lv + ")" : "") +
-          " · отделение " + rf(g.secReal) + " мм светло · долна спънка на " + rf(g.railH) + " мм · плот — тава от инокс 1.5 мм, рамка и крака от профил 30×30, регулируеми крачета.";
+          " · отделение " + rf(g.secReal) + " мм светло" + (g.shelf ? " · от другата страна — рафт (на " + rf(g.shelf.y + 1.5) + " мм от пода)" : "") + " · долна спънка по цялата основа на " + rf(g.railH) + " мм · плот — тава от инокс 1.5 мм, рамка и крака от профил 30×30, регулируеми крачета.";
         const need = v.sections === 2 ? Math.ceil((4 * g.fg + 4 * g.pr + 2 * g.sec) / 10) * 10 : Math.ceil((2 * g.fg + 3 * g.pr + g.sec) / 10) * 10;
         t.problems = g.ok ? [] : [v.L < need ? "За " + (v.sections === 2 ? "2 отделения" : "1 отделение") + " за тави GN 1/1 дължината трябва да е поне " + need + " мм." : "Височината е малка — не се събира нито едно ниво с тави (поне ~400 мм)."];
         { const box = q('.f-errors'); box.hidden = !t.problems.length; box.innerHTML = t.problems.length ? '<b>Стойката не може да се направи така:</b><ul>' + t.problems.map(x => '<li>' + esc(x) + '</li>').join("") + '</ul>' : ""; }
         t.specText = "🔧 СТОЙКА ЗА КОНВЕКТОМАТ\n──────────────\nРазмер:     " + v.L + " × " + v.D + " × " + v.H + " мм\nОтделения:  " + (v.sections === 2 ? "2 (отляво и отдясно)" : "1 (" + (v.side === "right" ? "отдясно" : "отляво") + ")") +
-          "\nНива:       " + g.lv + " (тави GN 1/1 в отделение)\nПлот:       тава от инокс 1.5 мм\nРамка:      профил 30 × 30\nБрой:       " + v.qty + "\n";
+          "\nНива:       " + g.lv + " (тави GN 1/1 в отделение)\n" + (g.shelf ? "Рафт:       в другата половина, на " + rf(g.shelf.y + 1.5) + " мм от пода\n" : "") + "Плот:       тава от инокс 1.5 мм\nРамка:      профил 30 × 30\nБрой:       " + v.qty + "\n";
         return;
       }
       if(t.kind === "rack"){   // стойка за тави: стандартна, клиентът избира само броя
@@ -926,11 +939,16 @@
         box.innerHTML = t.problems.length ? '<b>Тази маса не може да се направи така:</b><ul>' + t.problems.map(x => '<li>' + esc(x) + '</li>').join("") + '</ul>' : ""; }
     });
 
+    tables.forEach(renderBuy);
+    if(!SHOP) $("calc").style.display = allFixed() ? "none" : "";   // само продукти с фиксирана цена — цената се вижда веднага
     let s="";
-    tables.forEach(t=>{ s += t.specText + "\n"; });
+    if(SHOP){ cartSpecs().forEach(x=>{ s += x + "\n"; }); s += "══════════════\n";
+      const n = k => cart.filter(i => i.kind === k).reduce((a, i) => a + i.qty, 0);
+      [["table","Брой маси"],["rack","Стойки за тави"],["cstand","Стойки за конвектомат"],["shelv","Стелажи"],["cab","Шкафове"]].forEach(([k, l]) => { if(n(k)) s += l + ": " + n(k) + "\n"; }); }
+    else { tables.forEach(t=>{ s += t.specText + "\n"; });
     s += "══════════════\n";
     { const nt = tables.filter(isTableCard).length, nr = tables.filter(t => t.kind === "rack").reduce((a, t) => a + t.vals.qty, 0), nc = tables.filter(t => t.kind === "cstand").reduce((a, t) => a + t.vals.qty, 0), ns = tables.filter(t => t.kind === "shelv").reduce((a, t) => a + t.vals.qty, 0), nk = tables.filter(t => t.kind === "cab").reduce((a, t) => a + t.vals.qty, 0);
-      if(nt) s += "Брой маси: "+nt+"\n"; if(nr) s += "Стойки за тави: "+nr+"\n"; if(nc) s += "Стойки за конвектомат: "+nc+"\n"; if(ns) s += "Стелажи: "+ns+"\n"; if(nk) s += "Шкафове: "+nk+"\n"; }
+      if(nt) s += "Брой маси: "+nt+"\n"; if(nr) s += "Стойки за тави: "+nr+"\n"; if(nc) s += "Стойки за конвектомат: "+nc+"\n"; if(ns) s += "Стелажи: "+ns+"\n"; if(nk) s += "Шкафове: "+nk+"\n"; } }
     const nm=$("name").value.trim(), ph=$("phone").value.trim();
     if(nm) s+="Име:     "+nm+"\n";
     if(ph) s+="Телефон: "+ph+"\n";
@@ -943,29 +961,36 @@
 
   // Meta Pixel (tracking.js): ако го няма или е блокиран — нищо не се случва
   function trk(fn, ...a){ try{ const T=window.MPRTrack; return T&&typeof T[fn]==="function" ? T[fn](...a) : null; }catch(e){ return null; } }
-  const tableTypes=()=>tables.map(t=>t.tpl&&t.tpl.name?t.tpl.name:"Маса по ваш избор").filter((v,i,a)=>a.indexOf(v)===i).join(", ");
+  const tableTypes=()=>SHOP ? cart.map(i=>i.name).filter((v,i,a)=>a.indexOf(v)===i).join(", ") : tables.map(t=>t.tpl&&t.tpl.name?t.tpl.name:"Маса по ваш избор").filter((v,i,a)=>a.indexOf(v)===i).join(", ");
   function renderPrice(o){
     const box=$("price");
-    trk("priceHidden");
+    if(!SHOP) trk("priceHidden");   // магазин: AddToCart се праща при „Добави в количката“
     $("promoBox").hidden=!priceShown;   // промокодът — под цената, след „Калкулирай цена“
-    if(!priceShown){ box.hidden=true; return; }
+    const show=priceShown||(!SHOP&&allFixed());
+    $("promoBox").hidden=!show;
+    if(!show){ box.hidden=true; return; }
     box.hidden=false;
+    if(SHOP && !cart.length){ box.innerHTML='<div class="pmsg">Количката е празна.</div>'; return; }
+    if(!SHOP){
     const unpicked=tables.map((t,i)=>t.picked?0:i+1).filter(Boolean);
     if(unpicked.length){ box.innerHTML='<div class="pbad">Няма цена: изберете вида на '+(unpicked.length>1?'масите '+unpicked.join(", "):'маса '+unpicked[0])+' (или „Започни от нулата“).</div>'; return; }
     const bad=tables.map((t,i)=>t.problems&&t.problems.length?i+1:0).filter(Boolean);
     if(bad.length){ box.innerHTML='<div class="pbad">Няма цена: '+(bad.length>1?'масите '+bad.join(", ")+' не могат':'маса '+bad[0]+' не може')+' да се направи с тези размери. Вижте червеното поле при '+(bad.length>1?'тях':'нея')+'.</div>'; return; }
+    }
     const p=o&&o.price;
     if(!p){
       box.innerHTML='<div class="pmsg">Автоматичната цена ще бъде добавена скоро. Изпратете поръчката и ще се свържем с вас за потвърждение и цена.</div>';
       return;
     }
+    const lines=SHOP ? cart.map(i=>({label:i.name+(i.qty>1?" × "+i.qty:""), amount:unitPrice(i)*i.qty})).concat((p.lines||[]).filter(l=>l.amount<0)) : p.lines;   // магазин: по имената в количката (+ отстъпката)
     box.innerHTML='<div class="pbig">'+esc(fmtMoney(p.total))+'</div>'+
-      (p.lines&&p.lines.length?'<div class="plines">'+p.lines.map(l=>'<div><span>'+esc(l.label)+'</span><b>'+esc(fmtMoney(l.amount))+'</b></div>').join("")+'</div>':'')+
+      (lines&&lines.length?'<div class="plines">'+lines.map(l=>'<div><span>'+esc(l.label)+'</span><b>'+esc(fmtMoney(l.amount))+'</b></div>').join("")+'</div>':'')+
       '<div class="pnote">Цената се потвърждава от нас.</div>';
-    trk("priceShown", p.total, tableTypes(), JSON.stringify([o.tables,o.racks,o.cstands,o.shelvs,o.cabs,o.promo]));   // AddToCart — след 1,5 с без промени
+    if(!SHOP) trk("priceShown", p.total, tableTypes(), JSON.stringify([o.tables,o.racks,o.cstands,o.shelvs,o.cabs,o.promo]));   // AddToCart — след 1,5 с без промени
   }
   // Lead — избрана и настроена маса + „Калкулирай цена“ с показана цена (веднъж на сесия; сума с отстъпката, промокод)
   function trackLead(){
+    if(SHOP){ if(!cart.length) return; const o=buildOrder(), p=o&&o.price; if(p && p.total>0) trk("lead", p.total, p.promo||null); return; }
     if(!tables.length || tables.some(t=>!t.picked || (t.problems&&t.problems.length))) return;
     const o=buildOrder(), p=o&&o.price; if(p && p.total>0) trk("lead", p.total, p.promo||null);
   }
@@ -1012,6 +1037,7 @@
     tables.slice().forEach(t=>{ const i=tables.indexOf(t); if(i>=0) tables.splice(i,1); t.card.remove(); });
     seq=0; $("name").value=""; $("phone").value=""; $("promo").value=""; renderPromo(); $("dlvType").value="address"; $("dlvCity").value=""; $("dlvAddr").value=""; renderDelivery(); ORDER_NO=genOrderNo();
     priceShown=false; $("price").hidden=true; $("promoBox").hidden=true; pdfCache=null; $("ok").textContent="";
+    if(SHOP){ cart=[]; cartChanged(true); view="products"; if(location.hash) history.replaceState(null, "", location.pathname + location.search); }
     createTable();
     window.scrollTo({top:0, behavior:"smooth"});
   });
@@ -1034,7 +1060,7 @@
     return out;
   }
   async function tableCanvas(t, label, meta){
-    const svg=t.card.querySelector('.draw').cloneNode(true);
+    const svg=t.svgNode ? t.svgNode() : t.card.querySelector('.draw').cloneNode(true);
     svg.setAttribute("width","1060"); svg.setAttribute("height","795");
     const xml=new XMLSerializer().serializeToString(svg);
     const drawImg=await loadImg("data:image/svg+xml;charset=utf-8,"+encodeURIComponent(xml));
@@ -1077,9 +1103,10 @@
 
   async function allCanvases(meta){
     const out=[];
-    for(let i=0;i<tables.length;i++){
-      const label = tables.length>1 ? ("Лист "+(i+1)+" от "+tables.length) : "";
-      out.push(await tableCanvas(tables[i], label, meta));
+    const list = SHOP ? cartSheets() : tables;
+    for(let i=0;i<list.length;i++){
+      const label = list.length>1 ? ("Лист "+(i+1)+" от "+list.length) : "";
+      out.push(await tableCanvas(list[i], label, meta));
     }
     return out;
   }
@@ -1137,6 +1164,7 @@
   }
   // невъзможна маса → нищо не се изпраща; показва се къде е проблемът
   function blockIfProblems(){
+    if(SHOP){ if(cart.length) return false; $("ok").textContent="Количката е празна — добавете продукт."; return true; }
     const t=tables.find(x=>x.problems&&x.problems.length); if(!t) return false;
     if(!t.picked){ $("ok").textContent="Изберете вида на маса "+(tables.indexOf(t)+1)+" (или „Започни от нулата“)."; t.card.scrollIntoView({behavior:"smooth", block:"start"}); return true; }
     $("ok").textContent="Поправете размерите в червеното поле на маса "+(tables.indexOf(t)+1)+" — така масата не може да се направи.";
@@ -1187,13 +1215,23 @@
 
   /* ---------- order data ---------- */
   function orderNumber(){ if(!ORDER_NO) ORDER_NO=genOrderNo(); return ORDER_NO; }
-  function cstandsSnapshot(){ return tables.filter(t => t.kind === "cstand").map(t => { const v = t.vals; return { qty:v.qty, top:v.top, sections:v.sections, side:v.side, L:v.L, D:v.D, H:v.H }; }); }
-  function cabsSnapshot(){ return tables.filter(t => t.kind === "cab").map(t => { const v = t.vals; return { qty:v.qty, L:v.L, D:v.D, H:v.H, shelves:v.shelves, w_back:v.w_back, w_left:v.w_left, w_right:v.w_right, w_front:v.w_front }; }); }
-  function shelvsSnapshot(){ return tables.filter(t => t.kind === "shelv").map(t => { const v = t.vals; return { qty:v.qty, L:v.L, D:v.D, H:v.H }; }); }
-  function racksSnapshot(){ return tables.filter(t => t.kind === "rack").map(t => Object.assign({}, RACK_STD, { qty:t.vals.qty })); }
-  function tablesSnapshot(){
-    return tables.filter(isTableCard).map(t=>{
-      const v=t.vals;
+  // данните на едно изделие (както отиват в поръчката)
+  const KIND_KEY = { table:"tables", rack:"racks", cstand:"cstands", shelv:"shelvs", cab:"cabs" };
+  const kindOf = t => t.kind || "table";
+  function snapOf(t){
+    const v = t.vals, k = kindOf(t);
+    if(k === "cstand") return { qty:v.qty, top:v.top, sections:v.sections, side:v.side, L:v.L, D:v.D, H:v.H };
+    if(k === "cab") return { qty:v.qty, L:v.L, D:v.D, H:v.H, shelves:v.shelves, w_back:v.w_back, w_left:v.w_left, w_right:v.w_right, w_front:v.w_front };
+    if(k === "shelv") return { qty:v.qty, L:v.L, D:v.D, H:v.H };
+    if(k === "rack") return Object.assign({}, RACK_STD, { qty:v.qty });
+    return tableSnap(v);
+  }
+  function cstandsSnapshot(){ return tables.filter(t => t.kind === "cstand").map(snapOf); }
+  function cabsSnapshot(){ return tables.filter(t => t.kind === "cab").map(snapOf); }
+  function shelvsSnapshot(){ return tables.filter(t => t.kind === "shelv").map(snapOf); }
+  function racksSnapshot(){ return tables.filter(t => t.kind === "rack").map(snapOf); }
+  function tablesSnapshot(){ return tables.filter(isTableCard).map(snapOf); }
+  function tableSnap(v){
       return { L:v.L, D:v.D, H:v.H, thickness:1.5, legProfile:v.legProfile,
         splashOn:v.splashOn, splashH:v.splashH, hemDir:v.hemDir, hem:v.hem, legBack:v.legBack, splashBack:v.splashBack, sink:v.sink||"", sinkExt:v.sinkExt||0, sinkExtSide:v.sinkExtSide||"right",
         baseOn:v.baseOn, baseH:v.baseH, midOn:v.midOn, mid2H:v.mid2H, notes:v.notes,
@@ -1201,14 +1239,14 @@
         legSpan:v.legSpan, legFL:v.legFL, legFR:v.legFR, legBL:v.legBL, legBR:v.legBR,
         legs6:v.legs6, shelfSide:v.shelfSide, bayL:v.bayL, rails:v.rails, railH:v.railH, sideL:v.sideL, sideR:v.sideR, frame:v.frame,
         gn:v.gn, gnLevels:v.gnLevels, gnPitch:v.gnPitch, gnSide:v.gnSide };
-    });
   }
   // The whole order as data. Reads the current field values (does NOT call renderAll).
   // Price is derived here, so it always matches the order.
   function buildOrder(){
     const pc=promoOf($("promo").value);
-    const o={ v:1, orderNo:orderNumber(), name:$("name").value.trim(), phone:$("phone").value.trim(), delivery:readDelivery(), tables:tablesSnapshot() };
-    { const rk = racksSnapshot(); if(rk.length) o.racks = rk; const cs = cstandsSnapshot(); if(cs.length) o.cstands = cs; const sv = shelvsSnapshot(); if(sv.length) o.shelvs = sv; const cb = cabsSnapshot(); if(cb.length) o.cabs = cb; }
+    const o={ v:1, orderNo:orderNumber(), name:$("name").value.trim(), phone:$("phone").value.trim(), delivery:readDelivery(), tables:SHOP ? [] : tablesSnapshot() };
+    if(SHOP) Object.keys(KIND_KEY).forEach(k => { const l = cart.filter(i => i.kind === k).map(i => Object.assign({}, i.snap, { qty:i.qty })); if(k === "table" || l.length) o[KIND_KEY[k]] = l; });
+    else { const rk = racksSnapshot(); if(rk.length) o.racks = rk; const cs = cstandsSnapshot(); if(cs.length) o.cstands = cs; const sv = shelvsSnapshot(); if(sv.length) o.shelvs = sv; const cb = cabsSnapshot(); if(cb.length) o.cabs = cb; }
     if(pc) o.promo=pc.code;
     o.price=priceFor(o);
     return o;
@@ -1243,7 +1281,8 @@
     rack10M: 24/6, rack2010M: 32/6,   // € за метър профил 10×10 и 20×10 (прът 6 м = 24 € / 32 €) — стойката за тави
     markupPct: 120,     // надценка % върху целия труд и материалите (клиентска цена = себестойност × 2.2)
     topEdge:30, topReturn:20, topHem:10, topFrontRet:20, topFrontHem:10, shelfEdge:30, shelfReturn:20, shelfHem:10, topCut:8, shelfCut:16, stretch:2, splashHem:20, legInset:30, shelfGap:23, shelfGapW:46, thickness:1.5, frameGap:2,
-    omegaW:190, omegaBends:4, weldOmegaCm:2, omegaLabourPct:50   // омега: развивка 190 мм (20 · 30 · 90 · 30 · 20); в цената — само трудът: 4 огъвания + 2 см заварка, на 50% (ламарината не се смята)
+    omegaW:190, omegaBends:4, weldOmegaCm:2, omegaLabourPct:50,   // омега: развивка 190 мм (20 · 30 · 90 · 30 · 20); в цената — само трудът: 4 огъвания + 2 см заварка, на 50% (ламарината не се смята)
+    cstand2Price:370   // стойка за конвектомат — 2 отделения, стандарт 840 × 700 с плот: фиксирана цена за клиента (всяка височина)
   };
   // заварки в см: всеки шев на тръба 30×30 (крак, царга, профил) × 12 см + краищата на винкелите за GN × 4 см
   const pWeldCm = t => { const g=tableGeo(t,PRICE);
@@ -1457,7 +1496,9 @@
   }
   /* ===== СТОЙКА ЗА КОНВЕКТОМАТ — ДРЪЖ ИДЕНТИЧНО в app.js и admin/admin.js =====
      Рамка от профил, отгоре плот (тава с кант 30 надолу + сгъвка 10 навътре, захлупва се върху рамката — рамката влиза в канта) или отворена рамка с пера;
-     1 или 2 отделения за GN 1/1; нивата и долната спънка — колкото се събират.
+     1 или 2 отделения за GN 1/1; нивата и долната спънка — колкото се събират. Долната спънка е по цялата основа;
+     при 1 отделение в празната половина има рафт (тава с кант 20 надолу), легнал върху спънката.
+     Стандартната с 2 отделения (840 × 700, с плот) е с фиксирана цена за клиента — PRICE.cstand2Price (всяка височина).
      Цена = материалите × (1 + надценка%) + трудът (заварки, огъвания) без надценка. */
   const CSTAND_STD = { top:"tray", sections:2, side:"left", L:840, D:700, H:700 };
   // най-евтиният нов лист за една заготовка: над 2/3 от листа — цял лист, иначе само използваната ламарина
@@ -1493,16 +1534,20 @@
     const posts = [pA0];
     const angles = nSec === 2 ? [[xL1, 1], [pA0, -1], [pA1, 1], [xR0, -1]] : sideR ? [[pA1, 1], [xR0, -1]] : [[xL1, 1], [pA0, -1]];
     const zB0 = fz0, zB1 = fz0 + pr, zF1 = fz1, zF0 = fz1 - pr, lenZ = zF0 - zB1;   // задни / предни крака — под рамката
-    // долна спънка: при 2 отделения — между краката; при 1 — само под отделението (до средната стойка), в празната част няма
-    const botX = nSec === 2 ? [xL1, xR0] : sideR ? [pA0, xR0] : [xL1, pA1];
-    const botZx = nSec === 2 ? [xL0, xR0] : sideR ? [pA0, xR0] : [xL0, pA0];      // спънки по дълбочината: при краката / под стойките
+    // долна спънка — по цялата основа: отпред и отзад между краката; по дълбочината — при краката (при 1 отделение — и под средната стойка)
+    const botX = [xL1, xR0];
+    const botZx = nSec === 2 ? [xL0, xR0] : [xL0, pA0, xR0];
+    // рафт в празната половина (1 отделение): тава с кант надолу — ляга върху спънките отпред и отзад, между средната стойка и крака
+    const shE = 20, shY = railH + pr, shX0 = (sideR ? xL1 : pA1) + 1, shX1 = (sideR ? pA0 : xR0) - 1, shZ0 = zB0 - 1.5, shZ1 = zF1 + 1.5;
+    const shelf = nSec === 1 && !(+p.shelf === 0 && p.shelf !== undefined && p.shelf !== "") ? { x0:shX0, x1:shX1, z0:shZ0, z1:shZ1, w:shX1 - shX0, d:shZ1 - shZ0, y:shY, e:shE,
+      bw:shX1 - shX0 + 2 * (shE - 2), bd:shZ1 - shZ0 + 2 * (shE - 2), bends:4, welds:4 } : null;
     const legLen = under, postLen = under - (railH + pr);
     const lowOk = lvY[lv - 1] - trayD >= railH + pr - 0.5;
     const fS = r > 0 ? e + r - PRICE.stretch - PRICE.topCut / 2 : e - 2;   // кант + сгъвка (2 огъвания на страна — намаление като на плота) / само кант
     const blankW = L + 2 * fS, blankD = D + 2 * fS, bends = open ? 4 : r > 0 ? 8 : 4;
     return { open, nSec, sideR, posts, angles, L, D, H, pr, sec, secReal, inset, lv, auto, pitch, first, trayD, railH, e, fg, an, th, peroH, peroW, top, under,
              fx0, fx1, fz0, fz1, frameX, frameZ, xL0, xL1, xR0, xR1, pA0, pA1, zB0, zB1, zF0, zF1, lenZ, botX, botLenX:botX[1] - botX[0], botZx,
-             legLen, postLen, lvY, lowOk, blankW, blankD, r, fS, bends, frameIn:open || !r || fg >= r + th + 0.5, minRail, mid:0, single:true,
+             legLen, postLen, lvY, lowOk, blankW, blankD, r, fS, bends, shelf, frameIn:open || !r || fg >= r + th + 0.5, minRail, mid:0, single:true,
              ok:inset >= -0.5 && postLen > 0 && lvY[lv - 1] > 0 && railH >= 0 };
   }
   function cstandSvg(p, opt){
@@ -1524,6 +1569,9 @@
       B(0, yE, 0, g.th, g.e - g.th, g.D, "top"); B(g.L - g.th, yE, 0, g.th, g.e - g.th, g.D, "top");
       B(g.th, yE, 0, g.L - 2 * g.th, g.e - g.th, g.th, "top"); B(g.th, yE, g.D - g.th, g.L - 2 * g.th, g.e - g.th, g.th, "top");
     }
+    if(g.shelf){ const q = g.shelf, t = 1.5, yE = q.y + t - q.e;   // рафтът в празната половина: плоча + кант надолу (отстрани — между спънките)
+      B(q.x0, q.y, q.z0, q.w, t, q.d, "top"); B(q.x0, yE, q.z0, q.w, q.e - t, t, "top"); B(q.x0, yE, q.z1 - t, q.w, q.e - t, t, "top");
+      B(q.x0, yE, g.zB1, t, q.e - t, g.lenZ, "top"); B(q.x1 - t, yE, g.zB1, t, q.e - t, g.lenZ, "top"); }
     const t2 = 2, A = (x, inward) => g.lvY.forEach(y => { B(inward > 0 ? x : x - g.an, y - t2, g.zB1, g.an, t2, g.lenZ, "ang"); B(inward > 0 ? x : x - t2, y - g.an, g.zB1, t2, g.an, g.lenZ, "ang"); });
     g.angles.forEach(([x, d]) => A(x, d));
     const P = (x, y, z) => ({ x:(x - z) * 0.866, y:(x + z) * 0.5 - y });
@@ -1571,6 +1619,7 @@
     const lines = [];
     if(g.open){ const a = 4 * 2 * g.peroW * (g.pr + g.peroH) / 1e6; lines.push(["Лист 1.5 мм — 4 пера", rf(a * 1e4) + " дм² × " + PRICE.sheetM2 + " €/м²", a * PRICE.sheetM2]); }
     else { const sh = blankCost(g.blankW, g.blankD); lines.push(["Лист 1.5 мм — плот", rf(g.blankW) + " × " + rf(g.blankD) + (sh.t ? " от лист " + sh.t.W + "×" + sh.t.H + (sh.f > PRICE.fullSheetAt ? " (цял)" : " (" + Math.round(sh.f * 100) + "%)") : ""), sh.c]); }
+    if(g.shelf){ const q = g.shelf, sh = blankCost(q.bw, q.bd); lines.push(["Лист 1.5 мм — рафт", rf(q.bw) + " × " + rf(q.bd) + (sh.t ? " от лист " + sh.t.W + "×" + sh.t.H + (sh.f > PRICE.fullSheetAt ? " (цял)" : " (" + Math.round(sh.f * 100) + "%)") : ""), sh.c]); }
     lines.push(["Профил " + g.pr + "×" + g.pr, rf(m) + " м × " + tubeMOf(g.pr).toFixed(2) + " €/м", m * tubeMOf(g.pr)],
                ["Винкел " + g.an + "×" + g.an, rf(mA) + " м × " + PRICE.angleM.toFixed(2) + " €/м", mA * PRICE.angleM],
                ["Регулируеми крачета", "4 × " + PRICE.capEach.toFixed(2) + " €", 4 * PRICE.capEach]);
@@ -1578,11 +1627,16 @@
                     ["Заварки — винкели", angJ + " края × " + PRICE.weldAngleCm + " см × " + PRICE.weldPerCm.toFixed(2) + " €", angJ * PRICE.weldAngleCm * PRICE.weldPerCm]];
     if(g.open) labour.push(["Заварки — пера", "4 × 2 шева × 4 см × " + PRICE.weldPerCm.toFixed(2) + " €", 4 * 2 * 4 * PRICE.weldPerCm], ["Огъвания — пера", "4 × " + PRICE.bend.toFixed(2) + " €", 4 * PRICE.bend]);
     else labour.push(["Огъвания — плот", g.bends + " × " + PRICE.bend.toFixed(2) + " €", g.bends * PRICE.bend]);
+    if(g.shelf) labour.push(["Огъвания — рафт", g.shelf.bends + " × " + PRICE.bend.toFixed(2) + " €", g.shelf.bends * PRICE.bend],
+                            ["Заварки — рафт", g.shelf.welds + " × 2 см × " + PRICE.weldPerCm.toFixed(2) + " €", g.shelf.welds * 2 * PRICE.weldPerCm]);
     const mat = lines.reduce((a, l) => a + l[2], 0), lab = labour.reduce((a, l) => a + l[2], 0);
     return { lines, labour, client:mat * (1 + PRICE.markupPct / 100) + lab, cost:mat + lab };
   }
-  function cstandClient(r){ const q = cstandPrice(Object.assign({}, CSTAND_STD, r || {})), m = 1 + PRICE.markupPct / 100;
-    const mat = q.lines.reduce((a, l) => a + l[2], 0), lab = q.labour.reduce((a, l) => a + l[2], 0); return { mat, lab, base:mat, labour:lab, client:mat * m + lab }; }
+  // фиксираната цена: стандартната с 2 отделения (840 × 700, с плот) — PRICE.cstand2Price при всяка височина; иначе — null (по формулата)
+  const cstandFixed = p => { const g = cstandGeo(p); return g.nSec === 2 && !g.open && g.L === CSTAND_STD.L && g.D === CSTAND_STD.D && PRICE.cstand2Price > 0 ? PRICE.cstand2Price : null; };
+  function cstandClient(r){ const p = Object.assign({}, CSTAND_STD, r || {}), q = cstandPrice(p), m = 1 + PRICE.markupPct / 100, fix = cstandFixed(p);
+    const mat = q.lines.reduce((a, l) => a + l[2], 0), lab = q.labour.reduce((a, l) => a + l[2], 0);
+    return { mat, lab, base:mat, labour:lab, client:fix !== null ? fix : mat * m + lab, fixed:fix !== null }; }
   /* ===== СТЕЛАЖ — ДРЪЖ ИДЕНТИЧНО в app.js и admin/admin.js =====
      6 крака от профил 30×30 (по чифт в краищата и по средата); всеки рафт е от 2 половинки — тави от лист с кант надолу и сгъвка навътре,
      заварени между краката (изрези в ъглите около краката). Най-долният рафт — на bottom мм, най-горният — на височината (краката не стърчат),
@@ -1858,6 +1912,100 @@
     }catch(e){ $("ok").textContent="Грешка при генериране на PDF."; }
     setTimeout(()=>$("ok").textContent="",3500);
   });
+
+  /* ---------- МАГАЗИН: цена в картата, количка, поръчка ---------- */
+  const qtyOf = t => kindOf(t) === "table" ? 1 : Math.max(1, (t.vals && t.vals.qty) || 1);
+  const itemOrderOf = (kind, snap, qty) => ({ [KIND_KEY[kind]]:[Object.assign({}, snap, { qty })] });
+  const isFixedItem = t => t.picked && t.kind === "cstand" && t.vals && cstandClient(t.vals).fixed;
+  const allFixed = () => tables.length > 0 && tables.every(isFixedItem);
+  // цената на продукта в картата му (магазин — винаги, с „Добави в количката“; калкулатор — само при фиксирана цена)
+  function renderBuy(t){
+    const q = s => t.card.querySelector(s), box = q('.f-buy'), fixed = isFixedItem(t), show = !!t.picked && (SHOP || fixed);
+    box.hidden = !show; if(!show) return;
+    const btn = q('.f-addCart'); btn.hidden = !SHOP;
+    if(t.problems && t.problems.length){ q('.f-buyAmt').textContent = "—"; q('.f-buyNote').textContent = "Поправете размерите в червеното поле отгоре."; btn.disabled = true; return; }
+    const k = kindOf(t), n = qtyOf(t), p = priceFor(itemOrderOf(k, snapOf(t), n));
+    q('.f-buyAmt').textContent = p ? fmtMoney(p.total) : "—";
+    q('.f-buyNote').textContent = [n > 1 ? n + " бр. × " + fmtMoney(p.total / n) : "", fixed ? "фиксирана цена" : ""].filter(Boolean).join(" · ");
+    btn.disabled = false; btn.textContent = "Добави в количката" + (n > 1 ? " — " + n + " бр." : "");
+  }
+  const CART_KEY = "mpr-cart-v1";
+  function saveCart(){ try{ localStorage.setItem(CART_KEY, JSON.stringify(cart)); }catch(e){} }
+  function loadCart(){ try{ const a = JSON.parse(localStorage.getItem(CART_KEY) || "[]"); cart = Array.isArray(a) ? a.filter(i => i && KIND_KEY[i.kind] && i.snap && i.qty > 0 && typeof i.svg === "string") : []; }catch(e){ cart = []; } }
+  function addToCart(t){
+    if(!t.picked || (t.problems && t.problems.length)) return;
+    const kind = kindOf(t), snap = snapOf(t), n = qtyOf(t); delete snap.qty;
+    const key = kind + ":" + JSON.stringify(snap), same = cart.find(i => i.key === key);
+    if(same) same.qty = Math.min(99, same.qty + n);
+    else cart.push({ key, kind, name:t.tpl ? t.tpl.name : "Маса по ваш избор", snap, qty:n, spec:t.specText, svg:t.card.querySelector('.draw').outerHTML });
+    { const p = priceFor(itemOrderOf(kind, snap, n)); if(p) trk("priceShown", p.total, t.tpl ? t.tpl.name : "Маса по ваш избор", JSON.stringify(snap)); }   // AddToCart
+    t.picked = false; t.tpl = null; showTplState(t);   // конфигураторът — пак на избора на продукт
+    cartChanged(); openCart(true);
+  }
+  function cartChanged(silent){
+    cartVer++; saveCart(); pdfCache = null; renderCart();
+    if(!cart.length && view === "checkout"){ view = "products"; if(location.hash) history.replaceState(null, "", location.pathname + location.search); }
+    if(!silent) renderAll();
+  }
+  // спецификациите на изделията в количката — масите се номерират наново; броят — от количката
+  function cartSpecs(){
+    let tn = 0;
+    return cart.map(i => i.kind === "table" ? String(i.spec).replace(/МАСА \d+/, "МАСА " + (++tn)).replace(/\n*$/, "\n") + (i.qty > 1 ? "Брой:       " + i.qty + "\n" : "")
+                                            : String(i.spec).replace(/Брой:\s+\d+/, "Брой:       " + i.qty));
+  }
+  function cartSheets(){ const sp = cartSpecs();
+    return cart.map((i, k) => ({ kind:i.kind, specText:sp[k], svgNode:() => { const d = document.createElement("div"); d.innerHTML = i.svg; return d.firstElementChild; } })); }
+  const unitPrice = i => { const p = priceFor(itemOrderOf(i.kind, i.snap, 1)); return p ? p.total : 0; };
+  function itemDesc(i){ const s = i.snap, sz = s.L + " × " + s.D + " × " + s.H + " мм";
+    if(i.kind === "cstand") return sz + " · " + (+s.sections === 1 ? "1 отделение " + (s.side === "right" ? "отдясно" : "отляво") + " + рафт" : "2 отделения");
+    if(i.kind === "rack") return RACK_STD.W + " × " + RACK_STD.D + " мм";
+    if(i.kind === "table") return sz + (s.sink ? " · мивка" : "") + (s.splashOn ? " · борд" : "") + (s.gn ? " · GN" : "");
+    return sz; }
+  // уникални id в копията на чертежите (иначе градиентите сочат към скрития чертеж в конфигуратора)
+  function uniqSvg(html, pre){ const ids = []; String(html).replace(/\sid="([^"]+)"/g, (m, id) => { ids.push(id); return m; });
+    let out = String(html); ids.forEach(id => { const re = id.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"); out = out.replace(new RegExp('id="' + re + '"', "g"), 'id="' + pre + id + '"').replace(new RegExp("#" + re + "([)\"])", "g"), "#" + pre + id + "$1"); });
+    return out.replace(/<svg\b/, '<svg width="100%"'); }
+  function cartItemsHtml(pre){
+    return cart.map((i, k) => '<div class="ci" data-i="' + k + '"><div class="ciPic">' + uniqSvg(i.svg, pre + k + "_") + '</div><div class="ciBody"><b>' + esc(i.name) + '</b><span class="hint">' + esc(itemDesc(i)) + '</span>' +
+      '<div class="ciRow"><div class="qty"><button type="button" class="ciMinus" aria-label="по-малко">−</button><span>' + i.qty + '</span><button type="button" class="ciPlus" aria-label="повече">+</button></div>' +
+      '<b class="ciAmt">' + esc(fmtMoney(unitPrice(i) * i.qty)) + '</b></div><button type="button" class="ciRm">Премахни</button></div></div>').join("");
+  }
+  function cartTotal(){ const p = priceFor(Object.assign({ tables:[] }, ...Object.keys(KIND_KEY).map(k => ({ [KIND_KEY[k]]:cart.filter(i => i.kind === k).map(i => Object.assign({}, i.snap, { qty:i.qty })) })))); return p ? p.total : 0; }
+  function renderCart(){
+    if(!SHOP) return;
+    const n = cart.reduce((a, i) => a + i.qty, 0);
+    $("cartCount").textContent = n; $("cartCount").hidden = !n;
+    $("cartItems").innerHTML = cart.length ? cartItemsHtml("cd") : '<div class="cdEmpty"><b>Количката е празна</b>Изберете продукт, нагласете го и натиснете „Добави в количката“.</div>';
+    $("cartFoot").hidden = !cart.length; $("cartSub").textContent = fmtMoney(cartTotal());
+    $("coItems").innerHTML = cartItemsHtml("co");
+  }
+  function cartClick(e){
+    const row = e.target.closest('.ci'); if(!row) return; const i = cart[+row.dataset.i]; if(!i) return;
+    if(e.target.closest('.ciPlus')) i.qty = Math.min(99, i.qty + 1);
+    else if(e.target.closest('.ciMinus')){ if(i.qty > 1) i.qty--; else return; }
+    else if(e.target.closest('.ciRm')) cart.splice(cart.indexOf(i), 1);
+    else return;
+    cartChanged();
+  }
+  function openCart(added){
+    $("cartAdded").hidden = !added; $("cartShade").hidden = false; $("cartDrawer").classList.add("open"); $("cartDrawer").setAttribute("aria-hidden", "false"); document.body.classList.add("cartOpen");
+  }
+  function closeCart(){ $("cartShade").hidden = true; $("cartDrawer").classList.remove("open"); $("cartDrawer").setAttribute("aria-hidden", "true"); document.body.classList.remove("cartOpen"); }
+  function setView(v){ view = v === "checkout" && cart.length ? "checkout" : "products"; renderAll(); window.scrollTo(0, 0); if(view === "checkout") trackLead(); }
+  function goCheckout(){ closeCart(); if(!cart.length) return; if(location.hash !== "#checkout") location.hash = "checkout"; else setView("checkout"); }
+  if(SHOP){
+    document.body.classList.add("shop"); $("cartBtn").hidden = false;
+    $("cartBtn").addEventListener("click", () => openCart(false));
+    $("cartClose").addEventListener("click", closeCart); $("cartShade").addEventListener("click", closeCart);
+    document.addEventListener("keydown", e => { if(e.key === "Escape") closeCart(); });
+    $("cartItems").addEventListener("click", cartClick); $("coItems").addEventListener("click", cartClick);
+    $("cartCheckout").addEventListener("click", goCheckout);
+    const more = () => { closeCart(); if(view === "checkout") history.back(); else $("tables").scrollIntoView({ behavior:"smooth", block:"start" }); };
+    $("cartMore").addEventListener("click", more); $("coBack").addEventListener("click", () => { if(location.hash === "#checkout") history.back(); else setView("products"); });
+    window.addEventListener("hashchange", () => setView(location.hash === "#checkout" ? "checkout" : "products"));
+    loadCart(); if(location.hash === "#checkout" && cart.length) view = "checkout";
+    renderCart();
+  }
 
   /* ---------- init ---------- */
   ORDER_NO = genOrderNo();

@@ -154,7 +154,7 @@ function audit(arg){
       await ctx.close(); }
   }
 
-  // ===== 3) клиентски поръчки: всеки шаблон, с различни размери; цената в админа = цената на клиента =====
+  // ===== 3) клиентски поръчки (класически вид — ?classic=1): всеки шаблон, с различни размери; цената в админа = цената на клиента =====
   if(!only || only === 'client'){
     const TPL = ['work', 'wall', 'sink', 'two', 'standgn', 'gn', 'cstand2', 'cstand1', 'cab', 'shelv', 'rack', 'six'];
     const SZ = { table:['.f-L', '.f-D', '.f-H'], cab:['.f-cbL', '.f-cbD', '.f-cbH'], shelv:['.f-svL', '.f-svD', '.f-svH'] };
@@ -162,7 +162,7 @@ function audit(arg){
     for(const [tp, vary] of runs){ const ctx = await b.newContext({ acceptDownloads:true, viewport:{ width:1000, height:1300 } });
       const c = await ctx.newPage(); c.on('pageerror', e => errs.push('client: ' + e.message));
       await c.addInitScript(() => { delete Navigator.prototype.share; delete Navigator.prototype.canShare; try{ localStorage.setItem('mpr-consent-marketing', 'denied'); }catch(e){} });
-      await c.goto(BASE); await c.waitForSelector('.tplCard');
+      await c.goto(BASE + '?classic=1'); await c.waitForSelector('.tplCard');
       const list = Array.isArray(tp) ? tp : [tp];
       for(let i = 0; i < list.length; i++){ if(i) await c.click('#addTable'); await c.waitForTimeout(120);
         const card = c.locator('.tableCard').nth(i); await card.locator('.tplCard[data-tpl="' + list[i] + '"]').click(); await c.waitForTimeout(200);
@@ -170,7 +170,7 @@ function audit(arg){
           const v = sel[0] === '.f-cbL' ? [ri(700, 1400), ri(500, 800), ri(700, 1000)] : sel[0] === '.f-svL' ? [ri(1000, 2500), ri(400, 600), ri(1400, 2000)] : [ri(600, 2000), ri(500, 850), ri(750, 950)];
           for(let j = 0; j < 3; j++){ const el = card.locator(sel[j]); if(await el.isVisible() && await el.isEnabled()){ await el.fill(String(v[j])); await el.dispatchEvent('input'); await el.dispatchEvent('change'); } } } }
       }
-      await c.fill('#name', 'Тест'); await c.fill('#phone', '0888 1'); await c.click('#calc'); await c.waitForTimeout(300);
+      await c.fill('#name', 'Тест'); await c.fill('#phone', '0888 1'); if(await c.locator('#calc').isVisible()) await c.click('#calc'); await c.waitForTimeout(300);
       const pr = (await c.textContent('#price')).replace(/\s+/g, ' '), m = pr.match(/([\d.]+) €/); const name = 'клиент ' + list.join('+') + (vary ? ' (други размери)' : '');
       if(!m){ report(name, ['клиентът не вижда цена: ' + pr.slice(0, 120)]); await ctx.close(); continue; }
       const [dl] = await Promise.all([c.waitForEvent('download'), c.click('#pdf')]); const f = path.join(outDir, 'audit.pdf'); await dl.saveAs(f);
@@ -178,6 +178,34 @@ function audit(arg){
       const cp = ((await a.textContent('#bottomBar')).match(/Цена за клиента[^\d]*([\d.]+)/) || [])[1];
       const p = await a.evaluate(audit, { sel:'#printView', order:true }); if(!(Math.abs(+cp - +m[1]) < 0.02)) p.push('цена: клиентът вижда ' + m[1] + ', админът ' + cp);
       report(name, p); await ctx.close(); }
+  }
+  // ===== 4) магазин (количка): няколко продукта → количка (бройки) → поръчка → PDF; цената в админа = общата в количката =====
+  if(!only || only === 'client' || only === 'shop'){
+    const SHOPS = [['cstand2', 'cstand1', 'work'], ['sink', 'rack', 'cab', 'shelv'], ['wall', 'two', 'six', 'gn', 'standgn']];
+    for(const list of SHOPS){ const ctx = await b.newContext({ acceptDownloads:true, viewport:{ width:1000, height:1300 } });
+      const c = await ctx.newPage(); c.on('pageerror', e => errs.push('shop: ' + e.message)); const P = [];
+      await c.addInitScript(() => { delete Navigator.prototype.share; delete Navigator.prototype.canShare; try{ localStorage.setItem('mpr-consent-marketing', 'denied'); }catch(e){} });
+      await c.goto(BASE); await c.waitForSelector('.tplCard'); const card = c.locator('.tableCard').first(); let sum = 0;
+      for(let i = 0; i < list.length; i++){
+        await card.locator('.tplCard[data-tpl="' + list[i] + '"]').click(); await c.waitForTimeout(200);
+        const amt = +((await card.locator('.f-buyAmt').textContent()).match(/([\d.]+)/) || [])[1];
+        if(!(amt > 0)) P.push(list[i] + ': няма цена в картата');
+        if(list[i] === 'cstand2' && Math.abs(amt - 370) > 0.001) P.push('стойка с 2 отделения: ' + amt + ' вместо 370');
+        await card.locator('.f-addCart').click(); await c.waitForTimeout(250);
+        if(i === 0){ await c.locator('#cartItems .ci').first().locator('.ciPlus').click(); await c.waitForTimeout(150); sum += 2 * amt; } else sum += amt;   // първият — 2 бр.
+        await c.click('#cartMore'); await c.waitForTimeout(200); }
+      const n = +(await c.textContent('#cartCount')), want = list.length + 1; if(n !== want) P.push('количката: ' + n + ' бр. вместо ' + want);
+      const sub = +((await c.textContent('#cartSub')).match(/([\d.]+)/) || [])[1]; if(!(Math.abs(sub - sum) < 0.02)) P.push('общо в количката ' + sub + ' ≠ сбор ' + sum.toFixed(2));
+      await c.click('#cartBtn'); await c.waitForTimeout(150); await c.click('#cartCheckout'); await c.waitForTimeout(400);
+      await c.fill('#name', 'Тест'); await c.fill('#phone', '0888 1'); await c.waitForTimeout(150);
+      const pr = (await c.textContent('#price')).replace(/\s+/g, ' '), m = pr.match(/([\d.]+) €/); const name = 'магазин ' + list.join('+');
+      if(!m){ report(name, P.concat(['няма цена в поръчката: ' + pr.slice(0, 120)])); await ctx.close(); continue; }
+      if(!(Math.abs(+m[1] - sub) < 0.02)) P.push('поръчката ' + m[1] + ' ≠ количката ' + sub);
+      const [dl] = await Promise.all([c.waitForEvent('download'), c.click('#pdf')]); const f = path.join(outDir, 'audit.pdf'); await dl.saveAs(f);
+      const a = await adminPage(ctx); await a.setInputFiles('#file', f); await a.waitForTimeout(900);
+      const cp = ((await a.textContent('#bottomBar')).match(/Цена за клиента[^\d]*([\d.]+)/) || [])[1];
+      const p = await a.evaluate(audit, { sel:'#printView', order:true }); if(!(Math.abs(+cp - +m[1]) < 0.02)) p.push('цена: клиентът вижда ' + m[1] + ', админът ' + cp);
+      report(name, P.concat(p)); await ctx.close(); }
   }
   if(errs.length){ fails++; console.log('FAIL грешки в страниците: ' + JSON.stringify(errs.slice(0, 8))); }
   console.log('\n' + checks + ' проверки, ' + (fails ? fails + ' FAILED: ' + bad.join(' | ') : 'ALL PASSED')); await b.close(); srv.close(); if(fails) process.exitCode = 1; })();
