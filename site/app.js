@@ -513,7 +513,7 @@
   // GN 1/1: направо между два крака само при тясна маса (до ≈ 585 мм); иначе масата е с 6 крака — стелажът е в празната част
   const isGnNarrow = t => !!(t && t.gn) && ((+t.L || 0) - 2 * (+t.legProfile || 30) - 345) < 180;
   const has6 = t => !!(t && (t.legs6 || (t.gn && !isGnNarrow(t))));
-  // страничен борд: сгъвка нагоре от същия плот отляво или отдясно (със или без задния борд) — височина splashH и подгъвка (навън), без челна дъска от тази страна
+  // страничен борд: сгъвка нагоре от същия плот отляво или отдясно (със или без задния борд) — височина splashH и подгъвка назад (навън, в дължината L като задната в дълбочината), без челна дъска от тази страна
   const spSide = t => t && (t.splashSide === "left" || t.splashSide === "right") ? t.splashSide : "";
   const isFrame = t => !!(t && t.frame);   // рамка: само избрана в админа
   const omegaCount = t => 1;   // омеги: по 1 под всеки плот, каквато и да е масата
@@ -555,11 +555,11 @@
     let span = Dp - front - back;
     if(num(t.legSpan)){ span = num(t.legSpan); back = Dp - front - span; }
     const backOut = back + bIn;                          // от ръба на борда
-    // страничен борд с подгъвка навън: зададеното отстояние е от ръба на подгъвката
+    // страничен борд: подгъвката му е в дължината L (x = 0 е ръбът на подгъвката); зададеното отстояние е от него, стандартното — от самия плот
     const sdS = spSide(t);
-    if(sdS === "left" && num(t.sideL)) sideL = Math.max(0, num(t.sideL) - sHem);
-    if(sdS === "right" && num(t.sideR)) sideR = Math.max(0, num(t.sideR) - sHem);
-    const sideLOut = sideL + (sdS === "left" ? sHem : 0), sideROut = sideR + (sdS === "right" ? sHem : 0);
+    if(sdS === "left" && !num(t.sideL)) sideL += sHem;
+    if(sdS === "right" && !num(t.sideR)) sideR += sHem;
+    const sideLOut = sideL, sideROut = sideR;
     const legAuto = (+t.H || 0) - 1.5 - (+D.feet || 0);
     const legs = LEG_KEYS.map(k => num(t[k]) || legAuto);
     // долните плотове: между крайните крака, или — при 6 крака — от крайните до средните (лява/дясна част)
@@ -721,13 +721,13 @@
       box(sx0,h-tt,0,sx1-sx0,tt,bz0,TOP,FRONT,RIGHT); box(sx0,h-tt,bz0,bw0-sx0,tt,bz1-bz0,TOP,FRONT,RIGHT);
       box(bw1,h-tt,bz0,sx1-bw1,tt,bz1-bz0,TOP,FRONT,RIGHT); box(sx0,h-tt,bz1,sx1-sx0,tt,d-bz1,TOP,FRONT,RIGHT);
       if(ext>0&&!sx0) box(sx1,h-tt,0,ext,tt,d,TOP,FRONT,RIGHT); }
-    else box(0,h-tt,0,w,tt,d,TOP,FRONT,RIGHT);
+    else { const s0=spSide(v)==="left"?g.sHem/1000:0, s1=spSide(v)==="right"?g.sHem/1000:0; box(s0,h-tt,0,w-s0-s1,tt,d,TOP,FRONT,RIGHT); }
     if(splashOn){ const bs=Math.max(0.03, splashH/1000), hm=g.hem/1000, sh=0.006;
       if(hm>0) box(0,h,g.hemDir==="front"?0:-hm,w,bs,hm+sh,TOP,FRONT,RIGHT);   // борд с подгъвка горе (към стената; „напред“ — само при стари поръчки)
       else (sk&&ext>0 ? (sx0?[[0,ext],[sx0,sx1]]:[[0,sx1],[sx1,w]]) : [[0,w]]).forEach(([a,b])=>box(a,h,0,b-a,bs,sh,TOP,FRONT,RIGHT));   // без подгъвка: само ламарината нагоре (мивка: модул + удължение)
     }
-    { const ss=spSide(v), bs=Math.max(0.03,(+v.splashH||0)/1000), hm=g.sHem/1000, sh=0.006;   // страничен борд — по цялата дълбочина, подгъвката навън
-      if(ss==="left") box(-hm,h,0,hm+sh,bs,d,TOP,FRONT,RIGHT); else if(ss==="right") box(w-sh,h,0,sh+hm,bs,d,TOP,FRONT,RIGHT); }
+    { const ss=spSide(v), bs=Math.max(0.03,(+v.splashH||0)/1000), hm=g.sHem/1000, sh=0.006;   // страничен борд — по цялата дълбочина, подгъвката назад (в дължината)
+      if(ss==="left") box(0,h,0,hm+sh,bs,d,TOP,FRONT,RIGHT); else if(ss==="right") box(w-hm-sh,h,0,sh+hm,bs,d,TOP,FRONT,RIGHT); }
 
     const off=Math.max(w,d,h)*0.16+0.05;
     function dim(a,b,lp,txt,anchor,dx,dy,ext){
@@ -1344,7 +1344,7 @@
     const P=PRICE, g=tableGeo(t,P), cT=P.topCut/(g.frame?4:2), cS=P.shelfCut/(g.shelfFrame?4:2);
     const fl=(e,r,c,h)=>e+(r>0?r-P.stretch:0)+(h>0?h-P.stretch:0)-c, ft=fl(g.eT,g.rT,cT,g.hS), ff=fl(g.eT,g.rF,cT,g.hF);   // + подгъвката (отпред — hF)
     const back = t.splashOn ? (+t.splashH||0)+g.hem-cT : ft;
-    const topL=isSink(t) ? sinkExtOf(t) : t.L;   // мивка: от нас е само удължението
+    const topL=isSink(t) ? sinkExtOf(t) : t.L - g.sHem;   // мивка: от нас е само удължението; страничен борд: подгъвката му е в дължината
     const out=topL>0 ? [[topL+(spSide(t) ? ft+(+t.splashH||0)+g.sHem-cT : 2*ft), g.Dp+ff+back]] : [];   // страничен борд — същата развивка като задния
     const shelf=(e,r,h)=>{ const f=fl(e,r,cS,h)+g.shPad; if(g.shL>0&&g.shD>0) out.push([g.shL+2*f, g.shD+2*f]); };
     if(t.baseOn) shelf(g.eB,g.rB,g.hB);
