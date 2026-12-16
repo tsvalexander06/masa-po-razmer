@@ -181,7 +181,7 @@ function audit(arg){
   }
   // ===== 4) магазин (количка): няколко продукта → количка (бройки) → поръчка → PDF; цената в админа = общата в количката =====
   if(!only || only === 'client' || only === 'shop'){
-    const SHOPS = [['cstand2', 'cstand1', 'work'], ['sink', 'rack', 'cab', 'shelv'], ['wall', 'two', 'six', 'gn', 'standgn']];
+    const SHOPS = [['cstand2', 'cstand1', 'work'], ['sink', 'rack', 'cab', 'shelv'], ['wall', 'two', 'six', 'gn', 'standgn'], ['standgn', 'rack']];
     for(const list of SHOPS){ const ctx = await b.newContext({ acceptDownloads:true, viewport:{ width:1000, height:1300 } });
       const c = await ctx.newPage(); c.on('pageerror', e => errs.push('shop: ' + e.message)); const P = [];
       await c.addInitScript(() => { delete Navigator.prototype.share; delete Navigator.prototype.canShare; try{ localStorage.setItem('mpr-consent-marketing', 'denied'); }catch(e){} });
@@ -190,9 +190,12 @@ function audit(arg){
         await card.locator('.tplCard[data-tpl="' + list[i] + '"]').click(); await c.waitForTimeout(200);
         const amt = +((await card.locator('.f-buyAmt').textContent()).match(/([\d.]+)/) || [])[1];
         if(!(amt > 0)) P.push(list[i] + ': няма цена в картата');
-        if(list[i] === 'cstand2' && Math.abs(amt - 370) > 0.001) P.push('стойка с 2 отделения: ' + amt + ' вместо 370');
+        const FIX = { cstand2:400, cstand1:370, rack:125 };   // фиксирани цени
+        if(FIX[list[i]] && Math.abs(amt - FIX[list[i]]) > 0.001) P.push(list[i] + ': ' + amt + ' вместо ' + FIX[list[i]]);
+        if(list[i] === 'standgn' && i === 0){ await card.locator('.f-sgBase').check(); await card.locator('.f-sgHsel').selectOption('900'); await c.waitForTimeout(150); }   // с долен плот, 900
+        const amt2 = +((await card.locator('.f-buyAmt').textContent()).match(/([\d.]+)/) || [])[1];
         await card.locator('.f-addCart').click(); await c.waitForTimeout(250);
-        if(i === 0){ await c.locator('#cartItems .ci').first().locator('.ciPlus').click(); await c.waitForTimeout(150); sum += 2 * amt; } else sum += amt;   // първият — 2 бр.
+        if(i === 0){ await c.locator('#cartItems .ci').first().locator('.ciPlus').click(); await c.waitForTimeout(150); sum += 2 * amt2; } else sum += amt2;   // първият — 2 бр.
         await c.click('#cartMore'); await c.waitForTimeout(200); }
       const n = +(await c.textContent('#cartCount')), want = list.length + 1; if(n !== want) P.push('количката: ' + n + ' бр. вместо ' + want);
       const sub = +((await c.textContent('#cartSub')).match(/([\d.]+)/) || [])[1]; if(!(Math.abs(sub - sum) < 0.02)) P.push('общо в количката ' + sub + ' ≠ сбор ' + sum.toFixed(2));
