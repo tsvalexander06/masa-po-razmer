@@ -1295,7 +1295,7 @@
       if(spl) d.vdim(H, H + spl, d.padL - 110, spl + " борд", -1);
       if(t.baseOn) d.vdim(0, base, d.padL - 24, base + " долен плот", -1);
       if(g.rails) d.vdim(0, g.railH, +d.X(g.front + g.span / 2), r1(g.railH) + " профил", 1);
-      d.note(0, H + spl + 8, "крака: " + r1(g.front) + " мм отпред, " + r1(g.back) + " мм отзад");
+      d.note(0, H + spl + 8, "крака: " + r1(g.front) + " мм отпред, " + r1(g.backOut) + " мм отзад");
     }, "Изглед отстрани — отпред е вляво, стената вдясно");
     return split ? { front, side } : '<div class="views2">' + front + side + '</div>';
   }
@@ -1402,9 +1402,17 @@
     const side = sideL;
     // задните крака: поне D.backMin (50 мм) от задния ръб; без борд и зад сгъвката, при рамка — в тавата
     const minBack = Math.max(frame ? fg : t.splashOn ? 0 : rT, num(D.backMin));
-    let back = t.splashOn ? Math.max(minBack, num(t.splashBack)) : Math.max(minBack, +t.legBack || 0);   // с борд: splashBack, без борд: legBack
+    // отстоянието на краката се мери от външния ръб на борда (с подгъвката към стената); back е от задния ръб на самия плот
+    const bIn = t.splashOn ? hemIn : 0, minBackP = minBack - bIn;
+    let back = t.splashOn ? Math.max(minBack, num(t.splashBack)) - bIn : Math.max(minBack, +t.legBack || 0);   // с борд: splashBack, без борд: legBack
     let span = Dp - front - back;
     if(num(t.legSpan)){ span = num(t.legSpan); back = Dp - front - span; }
+    const backOut = back + bIn;                          // от ръба на борда
+    // страничен борд с подгъвка навън: зададеното отстояние е от ръба на подгъвката
+    const sdS = spSide(t);
+    if(sdS === "left" && num(t.sideL)) sideL = Math.max(0, num(t.sideL) - sHem);
+    if(sdS === "right" && num(t.sideR)) sideR = Math.max(0, num(t.sideR) - sHem);
+    const sideLOut = sideL + (sdS === "left" ? sHem : 0), sideROut = sideR + (sdS === "right" ? sHem : 0);
     const legAuto = (+t.H || 0) - 1.5 - (+D.feet || 0);
     const legs = LEG_KEYS.map(k => num(t[k]) || legAuto);
     // долните плотове: между крайните крака, или — при 6 крака — от крайните до средните (лява/дясна част)
@@ -1480,7 +1488,7 @@
       if(shL >= span) omegas.push({ lvl, dir:"x", len:Math.max(0, shL - 2 * r), qty:1, z:omAt(1), at:omAt(1)[0] });
       else omegas.push({ lvl, dir:"y", len:Math.max(0, span - 2 * r), qty:1, z:omAt(1), at:r1(shX + shL / 2), from:front + r }); });
     return { frame, shelfFrame:sf, frameRails, shPad:sf ? fg : 0, hS, hB, hM, omN, omZ, omegas, omW:+D.omegaW || 190, frameLen:frameRails.reduce((a, r) => a + r.len * r.qty, 0), frameJoints:frameRails.reduce((a, r) => a + 2 * r.qty, 0),
-             eT, eB, eM, rT, rB, rM, rF, hF, hemDir, hem, hemIn, sHem, Dp, front, side, sideL, sideR, sideStd, back, minBack, span, shL, shD:span, shX, full, legAuto, legs,
+             eT, eB, eM, rT, rB, rM, rF, hF, hemDir, hem, hemIn, sHem, Dp, front, side, sideL, sideR, sideStd, back, minBack, minBackP, backOut, sideLOut, sideROut, span, shL, shD:span, shX, full, legAuto, legs,
              legs6, right, midX, bayAuto, nLegs:legs6 ? 6 : 4, prof,
              rails, railAll, railH, railFront, railX0, railX1, railLen:railSegs.reduce((a, v) => a + v, 0) * (railFront ? 2 : 1), railSegs, railD:rails ? Math.max(0, span - 2 * prof) : 0, railXs,
              railJoints:rails ? 2 * (railSegs.length * (railFront ? 2 : 1) + railXs.length) : 0,
@@ -1589,9 +1597,9 @@
     if(sk&&ext>0){ const zz=d+off*0.45, n=sinkExtOf(v);   // мивка и удължение по дължината
       (sx0?[[0,ext,'удължение '+n],[sx0,sx1,'мивка '+PRICE.sinkL]]:[[0,sx1,'мивка '+PRICE.sinkL],[sx1,w,'удължение '+n]])
         .forEach(([a,b,txt])=>dim(P(a,0,zz),P(b,0,zz),P((a+b)/2,0,zz),txt,'middle',0,-6,[[P(a,0,d),P(a,0,zz)],[P(b,0,d),P(b,0,zz)]])); }
-    if(g.back>0.5){ const sx=w+off*1.9;
-      dim(P(sx,0,0),P(sx,0,backZ),P(sx,0,backZ/2),Math.round(g.back*10)/10+'','start',10,-2,
-        [[P(w,0,0),P(sx,0,0)],[P(x1,0,backZ),P(sx,0,backZ)]]);
+    if(g.backOut>0.5){ const sx=w+off*1.9, bz=-(g.backOut-g.back)/1000;   // от ръба на борда
+      dim(P(sx,0,bz),P(sx,0,backZ),P(sx,0,(bz+backZ)/2),Math.round(g.backOut*10)/10+'','start',10,-2,
+        [[P(w,0,bz),P(sx,0,bz)],[P(x1,0,backZ),P(sx,0,backZ)]]);
       shapes.push({t:'cap',p:P(sx,0,backZ/2),txt:'заден крак',dx:10,dy:14});
     }
     if(+v.legSpan>0){ const sx=w+off*2.8;   // зададено разстояние предни–задни крака (външно)
@@ -1600,7 +1608,7 @@
       shapes.push({t:'cap',p:P(sx,0,(backZ+z1)/2),txt:'между краката',dx:10,dy:14});
     }
     if(g.sideL!==g.sideStd||g.sideR!==g.sideStd){ const zz=d+off*0.45;   // зададено отстояние на краката отляво / отдясно
-      [[0,x0,Math.round(g.sideL*10)/10],[x1,w,Math.round(g.sideR*10)/10]].forEach(([a,b,v])=>{
+      [[-(g.sideLOut-g.sideL)/1000,x0,Math.round(g.sideLOut*10)/10],[x1,w+(g.sideROut-g.sideR)/1000,Math.round(g.sideROut*10)/10]].forEach(([a,b,v])=>{
         dim(P(a,0,zz),P(b,0,zz),P((a+b)/2,0,zz),v+'','middle',0,16,[[P(a,0,d),P(a,0,zz)],[P(b,0,z1+lg),P(b,0,zz)]]); }); }
     if(g.legs6){ const a=g.shX/1000, b=(g.shX+g.shL)/1000, zz=d+off*0.45;   // 6 крака: от крайните до средните крака (външно)
       dim(P(a,0,zz),P(b,0,zz),P((a+b)/2,0,zz),Math.round(g.shL*10)/10+'','middle',0,16,[[P(a,0,z1+lg),P(a,0,zz)],[P(b,0,z1+lg),P(b,0,zz)]]);
@@ -1716,8 +1724,9 @@
     const welded = g.frame ? "царгите на рамката (под работния плот" + (shelves.length && g.shelfFrame ? " и под " + shelves.map(sh => sh.who).join(", ") : "") + ")" +
                              (shelves.length && !g.shelfFrame ? " и директно към кантовете на " + shelves.map(sh => sh.who).join(", ") + " (без рамка под тях)" : "")
                            : ["работния плот"].concat(shelves.map(sh => sh.who)).join(", ");
-    const pos = "Разположение (външни страни): отпред " + fmt(g.front) + " мм от ръба, отляво " + fmt(g.sideL) + " мм, отдясно " + fmt(g.sideR) + " мм, отзад " + fmt(g.back) +
-      " мм; между предните и задните крака " + fmt(g.span) + " мм, между левите и десните " + fmt(g.full) + " мм" +
+    const pos = "Разположение (външни страни): отпред " + fmt(g.front) + " мм от ръба, отляво " + fmt(g.sideLOut) + " мм, отдясно " + fmt(g.sideROut) + " мм, отзад " + fmt(g.backOut) + " мм" +
+      (g.backOut !== g.back || g.sideLOut !== g.sideL || g.sideROut !== g.sideR ? " (от ръба на борда с подгъвката; от ръба на самия плот: отляво " + fmt(g.sideL) + ", отдясно " + fmt(g.sideR) + ", отзад " + fmt(g.back) + " мм)" : "") +
+      "; между предните и задните крака " + fmt(g.span) + " мм, между левите и десните " + fmt(g.full) + " мм" +
       (g.legs6 ? "; средният чифт: на " + fmt(shL) + " мм от " + (g.right ? "десните" : "левите") + " крака (външно), т.е. лявата му страна е на " + fmt(g.midX) + " мм от левия ръб" : "") + ". ";
     const byLen = [];
     g.legs.forEach((len, i) => { const gr = byLen.find(x => Math.abs(x.len - len) < 0.05); if(gr) gr.names.push(LEG_NAMES[i]); else byLen.push({ len, names:[LEG_NAMES[i]] }); });
@@ -1776,9 +1785,9 @@
     // checks: nothing that cannot be built goes to the workshop silently
     if(t.L <= 0 || t.D <= 0 || t.H <= 0 || shL <= 0 || shD <= 0 || g.legAuto <= 0)
       warns.push("Размерите са твърде малки за тази конструкция — проверете дължина, дълбочина, височина и отстояния.");
-    if(g.back < g.minBack - 0.05)
-      warns.push("Задните крака излизат на " + fmt(g.back) + " мм от задния ръб — по-малко от минимума (" + fmt(g.minBack) + " мм)" +
-        ". Намалете разстоянието между предните и задните крака (най-много " + fmt(g.Dp - g.front - g.minBack) + " мм).");
+    if(g.backOut < g.minBack - 0.05)
+      warns.push("Задните крака излизат на " + fmt(g.backOut) + " мм от задния ръб — по-малко от минимума (" + fmt(g.minBack) + " мм)" +
+        ". Намалете разстоянието между предните и задните крака (най-много " + fmt(g.Dp - g.front - g.minBackP) + " мм).");
     { const want = t.splashOn ? +t.splashBack || 0 : +t.legBack || 0;
       if(!(+t.legSpan > 0) && want < g.minBack - 0.05 && (want > 0 || !t.splashOn))
         warns.push("Задните крака са преместени на " + fmt(g.minBack) + " мм от задния ръб (минимумът), вместо на " + want + " мм."); }
@@ -2363,14 +2372,14 @@
       if(isSink(t)) spec.push("Мивка: готов модул " + PRICE.sinkL + " × " + PRICE.sinkD + " мм, коритото " + (t.sink === "left" ? "вляво" : "вдясно") + (ext ? " + удължение " + ext + (t.D !== PRICE.sinkD ? " × " + t.D : "") + " мм " + (t.sinkExtSide === "left" ? "отляво" : "отдясно") : ""));
       spec.push("Инокс " + (t.thickness || 1.5) + " мм, крака от профил " + t.legProfile + "×" + t.legProfile + " мм" + (g.legs6 ? " — 6 крака" : ""));
       const ssT = spSide(t) === "left" ? "отляво" : "отдясно";
-      spec.push(t.splashOn ? "Борд отзад " + t.splashH + " мм" + (g.hem ? " с подгъвка " + g.hem + " мм " + (g.hemDir === "front" ? "напред" : "навътре (към стената)") : "") + (spSide(t) ? " + борд " + ssT + " (сгънат от плота)" : "")
-        : spSide(t) ? "Борд " + ssT + " " + t.splashH + " мм (сгънат от плота)" + (g.sHem ? " с подгъвка " + g.sHem + " мм" : "") + ", без заден борд" : "Без борд");
+      spec.push(t.splashOn ? "Борд отзад " + t.splashH + " мм" + (g.hem ? " с подгъвка " + g.hem + " мм " + (g.hemDir === "front" ? "напред" : "навътре (към стената)") : " (ламарина нагоре)") + (spSide(t) ? " + борд " + ssT + " (сгънат от плота)" : "")
+        : spSide(t) ? "Борд " + ssT + " " + t.splashH + " мм (сгънат от плота)" + (g.sHem ? " с подгъвка " + g.sHem + " мм" : " — ламарина нагоре") + ", без заден борд" : "Без борд");
       if(t.baseOn) spec.push("Долен плот на " + t.baseH + " мм от пода" + (g.legs6 ? " (в " + (g.right ? "дясната" : "лявата") + " част)" : ""));
       if(t.midOn) spec.push("Втори плот на " + mid2H(t) + " мм от пода");
       if(g.gnAngle) spec.push("Стелаж за тави GN 1/1: " + g.gnLevels + " нива през " + g.gnPitch + " мм");
       if(g.rails && !t.baseOn) spec.push("Рамка от профил долу");
       if(!isSink(t)) spec.push("Разстояние между краката (външно): " + fmt(g.full) + " × " + fmt(g.span) + " мм");
-      if(+t.legBack >= 90 || +t.sideL > 0 || +t.sideR > 0) spec.push("Краката са навътре от ръба" + [["отзад", g.back], ["отляво", +t.sideL > 0 ? g.sideL : 0], ["отдясно", +t.sideR > 0 ? g.sideR : 0]].filter(x => x[1] >= 50).map(x => " " + x[0] + " " + fmt(x[1]) + " мм").join(","));
+      if(+t.legBack >= 90 || +t.sideL > 0 || +t.sideR > 0) spec.push("Краката са навътре от ръба" + [["отзад", g.backOut], ["отляво", +t.sideL > 0 ? g.sideLOut : 0], ["отдясно", +t.sideR > 0 ? g.sideROut : 0]].filter(x => x[1] >= 50).map(x => " " + x[0] + " " + fmt(x[1]) + " мм").join(","));
       const sum = one("tables", t), sinkPart = isSink(t) ? (+PRICE.sinkTop || 0) * q : 0;
       if(sinkPart) spec.push("\u0001В цената: мивка (готов модул) " + eur2(sinkPart / q) + " + маса без мивката " + eur2((sum - sinkPart) / q) + (q > 1 ? " (на брой)" : ""));
       items.push({ name:isSink(t) ? "Маса с мивка" : g.gnAngle ? "Маса със стелаж за GN 1/1" : "Маса", size:t.L + " × " + t.D + " × " + t.H, qty:q, sum, sinkPart, spec, svg:table3dSvg(t) }); });
