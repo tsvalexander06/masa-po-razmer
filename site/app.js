@@ -27,8 +27,6 @@
   const TPL = `
     <h2><span class="num" style="margin-right:auto">Маса</span><button class="rm" type="button">✕ Премахни</button></h2>
     <div class="tplBox">
-      <div class="tplHead tplHero"><span class="heroKick">Неръждаема стомана · по поръчка</span><h1 class="tplTitle">Изделия от инокс по ваш размер</h1><span class="hint">Маси, стойки за конвектомат, стелажи и надстройки — изберете модел, сменете размерите и вижте цената веднага.</span>
-        <ul class="heroPerks"><li><b>1</b>Изберете модел</li><li><b>2</b>Въведете размерите в мм</li><li><b>3</b>Вижте 3D чертеж и цена</li><li><b>4</b>Поръчайте — доставка с Еконт</li></ul></div>
       <nav class="tplCats" aria-label="Категории"></nav>
       <div class="tplGrid"></div>
     </div>
@@ -268,14 +266,14 @@
     { id:"two",     cat:"tables", name:"Маса с два долни плота",     desc:"Долен и междинен плот — повече място",          v:{ L:1200, D:600, midOn:true }, hide:["legs6", "gn"] },
     { id:"six",     cat:"tables", name:"Маса с 6 крака",             desc:"Дълга маса, долен плот в едната част",          v:{ L:2000, D:700, splashOn:true, legs6:true }, hide:["legs6", "gn"] },
     { id:"sink",    cat:"tables", name:"Мивка с удължение",          desc:"Готова мивка с корито и борд, масичка отстрани", v:{ sink:"left", sinkExt:400, sinkExtSide:"right", L:1600, D:700, splashOn:true, hemDir:"none" }, hide:["legs6", "gn"] },
-    { id:"gn",      cat:"tables", name:"Тясна маса със стелаж GN",   desc:"Тавите GN 1/1 влизат между двата крака",        v:{ L:420, D:650, baseOn:false, gn:true } },
     { id:"cstand2", cat:"conv",   name:"Стойка за конвектомат — 2 отделения", desc:"Плот отгоре, тави GN 1/1 отляво и отдясно", cstand:{ sections:2 }, v:{} },
     { id:"standgn", cat:"conv",   name:"Стойка за конвектомат с GN", desc:"Стелаж за тави GN 1/1, спънки отдолу — долен плот по избор", v:{ L:900, D:700, H:700, gn:true, baseOn:false, railAll:true }, sg:true },   // като продукт: само височина + долен плот
+    { id:"gn",      cat:"conv",   name:"Тясна маса със стелаж GN",   desc:"Тавите GN 1/1 влизат между двата крака",        v:{ L:420, D:650, baseOn:false, gn:true } },
     { id:"shelv",   cat:"shelves", name:"Стелаж",                    desc:"Рафтове от инокс, 6 крака — за склад и хладилна камера", shelv:true, v:{} },
     { id:"over",    cat:"shelves", name:"Надстройка за маса",        desc:"Рафтове над работната маса — 4 крака, стъпва на плота", shelv:true, over:true, v:{} },
     { id:"rack",    cat:"other",  name:"Стойка за тави за миялна",   desc:"Тавите на миялната машина стоят на ръб между праговете", rack:true, v:{} },
   ];
-  const OVER_STD = { kind:"over", L:1200, D:400, H:300, n:2, gaps:"" };   // надстройка за маса — примерните размери
+  const OVER_STD = { kind:"over", L:1200, D:200, H:300, n:2, gaps:"" };   // надстройка за маса — примерните размери
   const TPL_BASE = { L:1200, D:600, H:850, splashOn:false, baseOn:true, midOn:false, legs6:false, gn:false, legBack:70, baseH:150 };
   // малка картинка на шаблона — само масата, без размери
   function tplPicture(svg, tp){
@@ -328,7 +326,7 @@
     q('.tplName').textContent = t.tpl ? t.tpl.name : "по ваш избор";
   }
   // фиксирана цена на продукта (стандартната стойка с 2 отделения) — показва се още на картинката
-  const tpFixedPrice = tp => { if(tp && tp.rack) return rackFixed(RACK_STD) || 0; if(!tp || !tp.cstand) return 0; const c = cstandClient(Object.assign({}, CSTAND_STD, tp.cstand)); return c.fixed ? c.client : 0; };
+  const tpFixedPrice = tp => { if(tp && tp.rack) return rackFixed(RACK_STD) || 0; if(tp && tp.sg) return sgFixed(Object.assign({}, TPL_BASE, tp.v)) || 0; if(!tp || !tp.cstand) return 0; const c = cstandClient(Object.assign({}, CSTAND_STD, tp.cstand)); return c.fixed ? c.client : 0; };
   // цената и размерът на шаблона с примерните размери — същото изчисление като в страницата на продукта (карта извън страницата)
   let previewT = null; const tpPrevCache = {};
   function tpPreview(tp){
@@ -342,18 +340,18 @@
     return (tpPrevCache[tp.id] = r);
   }
   const CAT_INFO = {   // иконка и кратко описание на категорията
-    tables:{ sub:"Работни, до стена, с мивка, със стелаж GN", ico:'<path d="M3 8h18M5 8v11M19 8v11M5 14h14"/>' },
-    conv:{ sub:"За конвектомат — с тави GN 1/1 и плот", ico:'<rect x="4" y="3" width="16" height="9" rx="1.5"/><path d="M7 12v9M17 12v9M7 15h10M7 18h10"/>' },
+    tables:{ sub:"Работни, до стена, с 6 крака, с мивка", ico:'<path d="M3 8h18M5 8v11M19 8v11M5 14h14"/>' },
+    conv:{ sub:"Стойки с тави GN 1/1 и тясна маса със стелаж GN", ico:'<rect x="4" y="3" width="16" height="9" rx="1.5"/><path d="M7 12v9M17 12v9M7 15h10M7 18h10"/>' },
     shelves:{ sub:"Стелажи за склад и надстройки за маса", ico:'<path d="M5 3v18M19 3v18M5 6h14M5 11h14M5 16h14"/>' },
     other:{ sub:"Стойки за тави и други", ico:'<path d="M4 18l8-12 8 12M7 14h10"/><circle cx="7" cy="20" r="1.4"/><circle cx="17" cy="20" r="1.4"/>' },
   };
   const icoSvg = p => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + p + '</svg>';
   function buildPicker(t){
     const grid = t.card.querySelector('.tplGrid');
-    const cardHtml = tp => { const pv = tpPreview(tp), fx = tpFixedPrice(tp);
+    const cardHtml = tp => { const fx = tpFixedPrice(tp), pv = fx ? tpPreview(tp) : { price:0, dims:"" };   // размер и цена — само на продуктите с фиксирана цена (другите се настройват — да не се приемат за стандарт)
       return '<button type="button" class="tplCard" data-tpl="' + tp.id + '"><span class="tplPicWrap"><svg class="tplPic" viewBox="0 0 560 420" xmlns="http://www.w3.org/2000/svg"></svg>' + (fx ? '<span class="tplBadge">Фиксирана цена</span>' : '') + '</span>' +
         '<span class="tplBody"><b>' + esc(tp.name) + '</b><span class="tplDesc">' + esc(tp.desc) + '</span>' + (pv.dims ? '<span class="tplDims">' + icoSvg('<path d="M3 17L17 3l4 4L7 21z"/><path d="M7 13l2 2M10 10l2 2M13 7l2 2"/>') + esc(pv.dims) + '</span>' : '') +
-        '<span class="tplFoot"><span class="tplPrice">' + (pv.price ? esc(fmtMoney(pv.price)) : 'Цена веднага') + '</span><span class="tplGo">' + icoSvg('<path d="M9 5l7 7-7 7"/>') + '</span></span></span></button>'; };
+        '<span class="tplFoot">' + (pv.price ? '<span class="tplPrice">' + esc(fmtMoney(pv.price)) + '</span>' : '<span class="tplCfg">Размер по ваш избор</span>') + '<span class="tplGo">' + icoSvg('<path d="M9 5l7 7-7 7"/>') + '</span></span></span></button>'; };
     const free = '<button type="button" class="tplCard tplFree" data-tpl=""><span class="tplPlus">+</span><b>Започни от нулата</b><span class="tplDesc">Обикновена маса — всички размери и опции по ваш избор</span></button>';
     grid.innerHTML = CATS.map(([c, nm]) => { const l = TEMPLATES.filter(tp => tp.cat === c); if(!l.length) return ""; const ci = CAT_INFO[c] || {}, n = l.length + (c === "tables" ? 1 : 0);
       return '<section class="tplCat" id="cat-' + c + '" data-cat="' + c + '"><div class="tplCatHead"><span class="tplCatIco">' + icoSvg(ci.ico || "") + '</span><div class="tplCatTxt"><h3 class="tplCatName">' + esc(nm) + '</h3><span class="tplCatSub">' + esc(ci.sub || "") + '</span></div>' +
@@ -1388,6 +1386,7 @@
     topEdge:30, topReturn:20, topHem:10, topFrontRet:20, topFrontHem:10, shelfEdge:30, shelfReturn:20, shelfHem:10, topCut:8, shelfCut:16, stretch:2, splashHem:20, legInset:30, shelfGap:23, shelfGapW:46, thickness:1.5, frameGap:2,
     omegaW:190, omegaBends:4, weldOmegaCm:2, omegaLabourPct:50,   // омега: развивка 190 мм (20 · 30 · 90 · 30 · 20); в цената — само трудът: 4 огъвания + 2 см заварка, на 50% (ламарината не се смята)
     cstand2Price:400, cstand1Price:370,   // стойка за конвектомат — 2 / 1 отделение, стандарт 840 × 700 с плот: фиксирана цена за клиента (всяка височина)
+    sgPrice:370,        // стойка за конвектомат с GN (1 отделение за тави GN 1/1, 900 × 700, спънки отдолу): фиксирана цена за клиента (всяка височина, с или без долен плот)
     rackTriPrice:125   // стойка за тави за миялна — стандартната триъгълна: фиксирана цена за клиента
   };
   // заварки в см: всеки шев на тръба 30×30 (крак, царга, профил) × 12 см + краищата на винкелите за GN × 4 см
@@ -1469,10 +1468,12 @@
     const buy=isSink(t) ? PRICE.sinkTop : 0;   // готовата мивка — без надценка
     return { mat, tube, weld, bend, caps, buy, base:mat+tube, labour:weld+bend };   // base (материали) — с надценка; трудът — без
   }
+  // стойката за конвектомат с GN (railAll + GN, 900 × 700) — фиксирана цена; иначе null (по формулата). ДРЪЖ ИДЕНТИЧНО в app.js и admin/admin.js
+  const sgFixed = t => t && t.railAll && t.gn && +t.L === 900 && +t.D === 700 && !t.midOn && PRICE.sgPrice > 0 ? PRICE.sgPrice : null;
   function priceFor(order){
     if(!order||!((order.tables||[]).length||(order.racks||[]).length||(order.cstands||[]).length||(order.shelvs||[]).length||(order.cabs||[]).length)) return null;
     const m=1+PRICE.markupPct/100; let total=0; const lines=[];
-    (order.tables||[]).forEach((t,i)=>{ const q=t.qty||1, pp=priceParts(t), per=(pp.base+pp.caps)*m + pp.labour + pp.buy;   // заварките и готовата мивка — без надценка
+    (order.tables||[]).forEach((t,i)=>{ const q=t.qty||1, pp=priceParts(t), fx=sgFixed(t), per=fx!==null ? fx : (pp.base+pp.caps)*m + pp.labour + pp.buy;   // заварките и готовата мивка — без надценка
       total+=per*q; lines.push({label:"Маса "+(i+1)+(q>1?" × "+q:""), amount:per*q}); });
     (order.racks||[]).forEach(r=>{ const q=Math.max(1,Math.round(+r.qty||1)), rp=rackParts(r), fx=rackFixed(r), per=fx!==null ? fx : rp.base*m + rp.labour;   // стойка за тави (триъгълната — фиксирана цена)
       total+=per*q; lines.push({label:"Стойка за тави"+(q>1?" × "+q:""), amount:per*q}); });
@@ -2041,7 +2042,7 @@
   /* ---------- МАГАЗИН: цена в картата, количка, поръчка ---------- */
   const qtyOf = t => kindOf(t) === "table" ? 1 : Math.max(1, (t.vals && t.vals.qty) || 1);
   const itemOrderOf = (kind, snap, qty) => ({ [KIND_KEY[kind]]:[Object.assign({}, snap, { qty })] });
-  const isFixedItem = t => !!(t.picked && t.vals && (t.kind === "cstand" ? cstandClient(t.vals).fixed : t.kind === "rack" ? rackFixed(snapOf(t)) !== null : false));
+  const isFixedItem = t => !!(t.picked && t.vals && (t.kind === "cstand" ? cstandClient(t.vals).fixed : t.kind === "rack" ? rackFixed(snapOf(t)) !== null : isSg(t) ? sgFixed(snapOf(t)) !== null : false));
   const allFixed = () => tables.length > 0 && tables.every(isFixedItem);
   // цената на продукта в картата му (магазин — винаги, с „Добави в количката“; калкулатор — само при фиксирана цена)
   function renderBuy(t){

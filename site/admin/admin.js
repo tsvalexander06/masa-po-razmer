@@ -161,6 +161,7 @@
     topEdge:30, topReturn:20, topHem:10, topFrontRet:20, topFrontHem:10, shelfEdge:30, shelfReturn:20, shelfHem:10, topCut:8, shelfCut:16, stretch:2, splashHem:20, legInset:30, shelfGap:23, shelfGapW:46, thickness:1.5, frameGap:2,
     omegaW:190, omegaBends:4, weldOmegaCm:2, omegaLabourPct:50,   // омега: развивка 190 мм (20 · 30 · 90 · 30 · 20); в цената — само трудът: 4 огъвания + 2 см заварка, на 50% (ламарината не се смята)
     cstand2Price:400, cstand1Price:370,   // стойка за конвектомат — 2 / 1 отделение, стандарт 840 × 700 с плот: фиксирана цена за клиента (всяка височина)
+    sgPrice:370,        // стойка за конвектомат с GN (1 отделение за тави GN 1/1, 900 × 700, спънки отдолу): фиксирана цена за клиента (всяка височина, с или без долен плот)
     rackTriPrice:125   // стойка за тави за миялна — стандартната триъгълна: фиксирана цена за клиента
   };
   // заварки в см: всеки шев на тръба 30×30 (крак, царга, профил) × 12 см + краищата на винкелите за GN × 4 см
@@ -242,10 +243,12 @@
     const buy=isSink(t) ? PRICE.sinkTop : 0;   // готовата мивка — без надценка
     return { mat, tube, weld, bend, caps, buy, base:mat+tube, labour:weld+bend };   // base (материали) — с надценка; трудът — без
   }
+  // стойката за конвектомат с GN (railAll + GN, 900 × 700) — фиксирана цена; иначе null (по формулата). ДРЪЖ ИДЕНТИЧНО в app.js и admin/admin.js
+  const sgFixed = t => t && t.railAll && t.gn && +t.L === 900 && +t.D === 700 && !t.midOn && PRICE.sgPrice > 0 ? PRICE.sgPrice : null;
   function priceFor(order){
     if(!order||!((order.tables||[]).length||(order.racks||[]).length||(order.cstands||[]).length||(order.shelvs||[]).length||(order.cabs||[]).length)) return null;
     const m=1+PRICE.markupPct/100; let total=0; const lines=[];
-    (order.tables||[]).forEach((t,i)=>{ const q=t.qty||1, pp=priceParts(t), per=(pp.base+pp.caps)*m + pp.labour + pp.buy;   // заварките и готовата мивка — без надценка
+    (order.tables||[]).forEach((t,i)=>{ const q=t.qty||1, pp=priceParts(t), fx=sgFixed(t), per=fx!==null ? fx : (pp.base+pp.caps)*m + pp.labour + pp.buy;   // заварките и готовата мивка — без надценка
       total+=per*q; lines.push({label:"Маса "+(i+1)+(q>1?" × "+q:""), amount:per*q}); });
     (order.racks||[]).forEach(r=>{ const q=Math.max(1,Math.round(+r.qty||1)), rp=rackParts(r), fx=rackFixed(r), per=fx!==null ? fx : rp.base*m + rp.labour;   // стойка за тави (триъгълната — фиксирана цена)
       total+=per*q; lines.push({label:"Стойка за тави"+(q>1?" × "+q:""), amount:per*q}); });
@@ -1151,7 +1154,7 @@
       const j = +card.dataset.sv, r = o.shelvs[j], del = card.querySelector('[data-svact="del"]');
       card.querySelectorAll("[data-svk]").forEach(f => f.addEventListener("change", () => { const k = f.dataset.svk; r[k] = k === "n" || k === "inset" ? Math.max(0, Math.round(+f.value || 0)) : Math.max(1, Math.round(+f.value || 1)); renderEdit(); recompute(); edited(); }));
       card.querySelectorAll("[data-svs]").forEach(f => f.addEventListener("change", () => { const k = f.dataset.svs; r[k] = k === "gaps" ? shelvGaps({ gaps:f.value }).join(",") : f.value;
-        if(k === "kind" && f.value === "over"){ r.legs = 4; if(!(+r.n > 0)) r.n = 2; if(r.H > 1000){ r.L = 1200; r.D = 400; r.H = 300; } } renderEdit(); recompute(); edited(); }));
+        if(k === "kind" && f.value === "over"){ r.legs = 4; if(!(+r.n > 0)) r.n = 2; if(r.H > 1000){ r.L = 1200; r.D = 200; r.H = 300; } } renderEdit(); recompute(); edited(); }));
       if(del) del.addEventListener("click", () => { if(del.dataset.armed !== "1"){ del.dataset.armed = "1"; del.textContent = "Сигурно? Натисни пак"; return; }
         o.shelvs.splice(j, 1); renderEdit(); recompute(); edited(); });
     });
