@@ -320,6 +320,12 @@
     <input type="file" id="file" accept="application/pdf,.pdf,application/json,.json" multiple hidden>
     <div class="row">
       <button class="btn" id="manual" type="button">✏️ Въведи поръчка ръчно</button>
+      <button class="btn" id="pasteBtn" type="button">📋 Постави поръчка (от Claude)</button>
+    </div>
+    <div id="pasteBox" hidden style="margin-top:10px">
+      <div class="muted" style="margin-bottom:6px">Поставете отговора от проекта в Claude — целия или само кода на поръчката (JSON). Цената се смята тук.</div>
+      <textarea id="pasteTxt" rows="8" style="width:100%;box-sizing:border-box;font:13px/1.4 ui-monospace,Menlo,Consolas,monospace" placeholder='{"v":1,"tables":[{"L":1200,"D":700,"H":850, …}]}'></textarea>
+      <div class="row" style="margin-top:6px"><button class="btn" id="pasteLoad" type="button">Зареди поръчката</button><button class="btn" id="pasteClose" type="button">Затвори</button></div>
     </div>
     <div class="status" id="status"></div>
   </div>

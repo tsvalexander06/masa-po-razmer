@@ -954,6 +954,17 @@
     $("viewer").scrollIntoView({ behavior:"smooth", block:"start" });
   });
 
+  // поръчка, поставена като текст (отговорът от проекта в Claude): взима се JSON-ът между първата „{“ и последната „}“ и се зарежда като .json файл
+  $("pasteBtn").addEventListener("click", () => { $("pasteBox").hidden = !$("pasteBox").hidden; if(!$("pasteBox").hidden) $("pasteTxt").focus(); });
+  $("pasteClose").addEventListener("click", () => { $("pasteBox").hidden = true; });
+  $("pasteLoad").addEventListener("click", async () => {
+    const txt = $("pasteTxt").value, a = txt.indexOf("{"), b = txt.lastIndexOf("}");
+    let data = null; try{ if(a >= 0 && b > a) data = JSON.parse(txt.slice(a, b + 1)); }catch(e){}
+    if(!hasItems(data)){ setStatus("✕ В поставения текст няма поръчка (JSON с tables / shelvs / cstands / racks …).", "bad"); return; }
+    await loadFiles([new File([JSON.stringify(data)], "claude-poruchka.json", { type:"application/json" })], { source:"Claude" });
+    $("pasteTxt").value = ""; $("pasteBox").hidden = true;
+  });
+
   /* ---------- viewer: one open order, two views (print / edit) and the bottom bar ---------- */
   function openViewer(){
     const host = PAGE === "work" ? $("workHost") : PAGE === "processing" ? $("procHost") : null;
