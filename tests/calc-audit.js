@@ -190,13 +190,13 @@ function audit(arg){
         const cardP = +(((await card.locator('.tplCard[data-tpl="' + list[i] + '"] .tplPrice').textContent().catch(() => '')) || '').match(/([\d.]+)/) || [])[1];   // цената на картата в каталога
         await card.locator('.tplCard[data-tpl="' + list[i] + '"]').click(); await c.waitForTimeout(200);
         const amt = +((await card.locator('.f-buyAmt').textContent()).match(/([\d.]+)/) || [])[1];
-        const FIX = { cstand2:400, standgn:370, rack:125 };   // фиксирани цени — само те имат цена (и размер) на картата в каталога
+        const FIX = { cstand2:420, standgn:350, rack:125 };   // фиксирани цени — само те имат цена (и размер) на картата в каталога
         if(FIX[list[i]] ? !(Math.abs(cardP - amt) < 0.005) : !isNaN(cardP)) P.push(list[i] + ': в каталога ' + cardP + ', в продукта ' + amt);
         if(!(amt > 0)) P.push(list[i] + ': няма цена в картата');
         if(FIX[list[i]] && Math.abs(amt - FIX[list[i]]) > 0.001) P.push(list[i] + ': ' + amt + ' вместо ' + FIX[list[i]]);
-        if(list[i] === 'standgn' && i === 0){ await card.locator('.f-sgBase').check(); await card.locator('.f-sgHsel').selectOption('900'); await c.waitForTimeout(150); }   // с долен плот, 900
+        const sgMod = list[i] === 'standgn' && i === 0; if(sgMod){ await card.locator('.f-sgBase').check(); await card.locator('.f-sgMid').check(); await card.locator('.f-sgHsel').selectOption('750'); await c.waitForTimeout(150); }   // 750, с 2 плота: 410 + 2 × 50
         const amt2 = +((await card.locator('.f-buyAmt').textContent()).match(/([\d.]+)/) || [])[1];
-        if(FIX[list[i]] && Math.abs(amt2 - FIX[list[i]]) > 0.001) P.push(list[i] + ' (след промяна): ' + amt2 + ' вместо ' + FIX[list[i]]);
+        const want2 = sgMod ? 510 : FIX[list[i]]; if(want2 && Math.abs(amt2 - want2) > 0.001) P.push(list[i] + ' (след промяна): ' + amt2 + ' вместо ' + want2);
         await card.locator('.f-addCart').click(); await c.waitForTimeout(250);
         if(i === 0){ await c.locator('#cartItems .ci').first().locator('.ciPlus').click(); await c.waitForTimeout(150); sum += 2 * amt2; } else sum += amt2;   // първият — 2 бр.
         await c.click('#cartMore'); await c.waitForTimeout(200); }

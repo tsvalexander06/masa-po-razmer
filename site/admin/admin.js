@@ -161,8 +161,8 @@
     markupPct: 120,     // надценка % върху целия труд и материалите (клиентска цена = себестойност × 2.2)
     topEdge:30, topReturn:20, topHem:10, topFrontRet:20, topFrontHem:10, shelfEdge:30, shelfReturn:20, shelfHem:10, topCut:8, shelfCut:16, stretch:2, splashHem:20, legInset:30, shelfGap:23, shelfGapW:46, thickness:1.5, frameGap:2,
     omegaW:190, omegaBends:4, weldOmegaCm:2, omegaLabourPct:50,   // омега: развивка 190 мм (20 · 30 · 90 · 30 · 20); в цената — само трудът: 4 огъвания + 2 см заварка, на 50% (ламарината не се смята)
-    cstand2Price:400, cstand1Price:370,   // стойка за конвектомат — 2 / 1 отделение, стандарт 840 × 700 с плот: фиксирана цена за клиента (всяка височина)
-    sgPrice:370,        // стойка за конвектомат с GN (1 отделение за тави GN 1/1, 900 × 700, спънки отдолу): фиксирана цена за клиента (всяка височина, с или без долен плот)
+    cstand2Prices:{ 550:420, 650:480, 750:540 }, cstand1Price:370,   // стойка за конвектомат — нива GN от двете страни (2 отделения, 840 × 700 с плот): цена по височината; 1 отделение (само в admin) — 370 при всяка височина
+    sgPrices:{ 550:350, 650:380, 750:410 }, sgPlate:50,   // стойка с нива GN от едната страна (900 × 700, спънки отдолу): цена по височината без плот; + sgPlate за всеки плот в празното (долен, втори)
     rackTriPrice:125   // стойка за тави за миялна — стандартната триъгълна: фиксирана цена за клиента
   };
   // заварки в см: всеки шев на тръба 30×30 (крак, царга, профил) × 12 см + краищата на винкелите за GN × 4 см
@@ -245,7 +245,10 @@
     return { mat, tube, weld, bend, caps, buy, base:mat+tube, labour:weld+bend };   // base (материали) — с надценка; трудът — без
   }
   // стойката за конвектомат с GN (railAll + GN, 900 × 700) — фиксирана цена; иначе null (по формулата). ДРЪЖ ИДЕНТИЧНО в app.js и admin/admin.js
-  const sgFixed = t => t && t.railAll && t.gn && +t.L === 900 && +t.D === 700 && !t.midOn && PRICE.sgPrice > 0 ? PRICE.sgPrice : null;
+  // цена по височината от таблица { височина: € } — между точките и извън тях по права линия (закръглено до 1 €)
+  const priceByH = (tab, H) => { const k = Object.keys(tab || {}).map(Number).sort((a, b) => a - b); H = +H; if(!k.length || !(H > 0)) return null; if(tab[H] != null) return +tab[H]; if(k.length === 1) return +tab[k[0]];
+    let i = 0; while(i < k.length - 2 && H > k[i + 1]) i++; return Math.round(tab[k[i]] + (tab[k[i + 1]] - tab[k[i]]) * (H - k[i]) / (k[i + 1] - k[i])); };
+  const sgFixed = t => { if(!(t && t.railAll && t.gn && +t.L === 900 && +t.D === 700)) return null; const b = priceByH(PRICE.sgPrices, t.H); return b > 0 ? b + PRICE.sgPlate * ((t.baseOn || t.midOn ? 1 : 0) + (t.midOn ? 1 : 0)) : null; };
   function priceFor(order){
     if(!order||!((order.tables||[]).length||(order.racks||[]).length||(order.cstands||[]).length||(order.shelvs||[]).length||(order.cabs||[]).length)) return null;
     const m=1+PRICE.markupPct/100; let total=0; const lines=[];
@@ -383,9 +386,9 @@
   /* ===== СТОЙКА ЗА КОНВЕКТОМАТ — ДРЪЖ ИДЕНТИЧНО в app.js и admin/admin.js =====
      Рамка от профил, отгоре плот (тава с кант 30 надолу + сгъвка 10 навътре, захлупва се върху рамката — рамката влиза в канта) или отворена рамка с пера;
      1 или 2 отделения за GN 1/1; нивата и долната спънка — колкото се събират. Долната спънка е по цялата основа (при 1 отделение празната половина е отворена).
-     Стандартните (840 × 700, с плот) са с фиксирана цена за клиента — PRICE.cstand2Price / cstand1Price (всяка височина).
+     Стандартните (840 × 700, с плот) са с фиксирана цена за клиента — 2 отделения: PRICE.cstand2Prices по височината; 1 отделение: cstand1Price.
      Цена = материалите × (1 + надценка%) + трудът (заварки, огъвания) без надценка. */
-  const CSTAND_STD = { top:"tray", sections:2, side:"left", L:840, D:700, H:700 };
+  const CSTAND_STD = { top:"tray", sections:2, side:"left", L:840, D:700, H:550 };
   // най-евтиният нов лист за една заготовка: над 2/3 от листа — цял лист, иначе само използваната ламарина
   function blankCost(w, h){
     const opts = PRICE.sheets.map(([W, H, pr]) => ({ W:Math.max(W, H), H:Math.min(W, H), pr })).filter(t => Math.max(w, h) <= t.W && Math.min(w, h) <= t.H)
@@ -507,8 +510,8 @@
     const mat = lines.reduce((a, l) => a + l[2], 0), lab = labour.reduce((a, l) => a + l[2], 0);
     return { lines, labour, client:mat * (1 + PRICE.markupPct / 100) + lab, cost:mat + lab };
   }
-  // фиксираната цена: стандартната (840 × 700, с плот) — PRICE.cstand2Price / cstand1Price при всяка височина; иначе — null (по формулата)
-  const cstandFixed = p => { const g = cstandGeo(p), v = g.nSec === 2 ? PRICE.cstand2Price : PRICE.cstand1Price; return !g.open && g.L === CSTAND_STD.L && g.D === CSTAND_STD.D && v > 0 ? v : null; };
+  // фиксираната цена: стандартната (840 × 700, с плот) — 2 отделения по височината (PRICE.cstand2Prices), 1 отделение — cstand1Price; иначе — null (по формулата)
+  const cstandFixed = p => { const g = cstandGeo(p), v = g.nSec === 2 ? priceByH(PRICE.cstand2Prices, g.H) : PRICE.cstand1Price; return !g.open && g.L === CSTAND_STD.L && g.D === CSTAND_STD.D && v > 0 ? v : null; };
   function cstandClient(r){ const p = Object.assign({}, CSTAND_STD, r || {}), q = cstandPrice(p), m = 1 + PRICE.markupPct / 100, fix = cstandFixed(p);
     const mat = q.lines.reduce((a, l) => a + l[2], 0), lab = q.labour.reduce((a, l) => a + l[2], 0);
     return { mat, lab, base:mat, labour:lab, client:fix !== null ? fix : mat * m + lab, fixed:fix !== null }; }

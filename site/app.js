@@ -183,9 +183,9 @@
       <h3>Стойка за конвектомат</h3>
       <p class="info">Размер <b>840 × 700 мм</b> (дължина × дълбочина).</p>
       <label>Височина</label>
-      <select class="f-csHsel"><option value="550">550 мм</option><option value="700" selected>700 мм</option><option value="900">900 мм</option><option value="custom">друга височина</option></select>
+      <select class="f-csHsel"><option value="550" selected>550 мм</option><option value="650">650 мм</option><option value="750">750 мм</option><option value="custom">друга височина</option></select>
       <div class="f-csHbox"><label>Височина <span class="hint">(мм, 400–1000)</span></label>
-        <input type="number" class="f-csH" value="700" min="400" max="1000" step="10"></div>
+        <input type="number" class="f-csH" value="550" min="400" max="1000" step="10"></div>
       <div class="f-csSideBox"><label>Отделението за тави GN 1/1 е</label>
         <select class="f-csSide"><option value="left">отляво (гледано отпред)</option><option value="right">отдясно (гледано отпред)</option></select></div>
       <p class="info f-csInfo"></p>
@@ -196,12 +196,13 @@
       <h3>Стойка за конвектомат с GN</h3>
       <p class="info">Размер <b>900 × 700 мм</b> (дължина × дълбочина) · стелаж за тави GN 1/1 · спънки отдолу от всяка страна.</p>
       <label>Височина</label>
-      <select class="f-sgHsel"><option value="550">550 мм</option><option value="700" selected>700 мм</option><option value="900">900 мм</option><option value="custom">друга височина</option></select>
+      <select class="f-sgHsel"><option value="550" selected>550 мм</option><option value="650">650 мм</option><option value="750">750 мм</option><option value="custom">друга височина</option></select>
       <div class="f-sgHbox"><label>Височина <span class="hint">(мм, 500–1000)</span></label>
-        <input type="number" class="f-sgH" value="700" min="500" max="1000" step="10"></div>
-      <label class="toggle"><input type="checkbox" class="f-sgBase"> Долен плот (до стелажа за GN)</label>
+        <input type="number" class="f-sgH" value="550" min="500" max="1000" step="10"></div>
+      <label class="toggle"><input type="checkbox" class="f-sgBase"> Долен плот до стелажа за GN <span class="hint">(+50 €; рамката отдолу там отпада — плотът държи краката)</span></label>
       <div class="sub f-sgBaseBox"><label>Височина на долния плот <span class="hint">(мм от пода)</span></label>
-        <input type="number" class="f-sgBaseH" value="300" min="170" max="800" step="10"></div>
+        <input type="number" class="f-sgBaseH" value="300" min="170" max="800" step="10">
+        <label class="toggle"><input type="checkbox" class="f-sgMid"> Втори плот над него <span class="hint">(+50 €, по средата до горния плот)</span></label></div>
       <p class="info f-sgInfo"></p>
     </div>
     <div class="f-shelvBox" hidden>
@@ -270,8 +271,8 @@
     { id:"two",     cat:"tables", name:"Маса с два долни плота",     desc:"Долен и междинен плот — повече място",          v:{ L:1200, D:600, midOn:true }, hide:["legs6", "gn"] },
     { id:"six",     cat:"tables", name:"Маса с 6 крака",             desc:"Дълга маса, долен плот в едната част",          v:{ L:2000, D:700, splashOn:true, legs6:true }, hide:["legs6", "gn"] },
     { id:"sink",    cat:"tables", name:"Мивка с удължение",          desc:"Готова мивка с корито и борд, масичка отстрани", v:{ sink:"left", sinkExt:400, sinkExtSide:"right", L:1600, D:700, splashOn:true, hemDir:"none" }, hide:["legs6", "gn"] },
-    { id:"cstand2", cat:"conv",   name:"Стойка за конвектомат — 2 отделения", desc:"Плот отгоре, тави GN 1/1 отляво и отдясно", cstand:{ sections:2 }, v:{} },
-    { id:"standgn", cat:"conv",   name:"Стойка за конвектомат с GN", desc:"Стелаж за тави GN 1/1, спънки отдолу — долен плот по избор", v:{ L:900, D:700, H:700, gn:true, baseOn:false, railAll:true }, sg:true },   // като продукт: само височина + долен плот
+    { id:"cstand2", cat:"conv",   name:"Стойка за конвектомат — 2 отделения", desc:"Плот отгоре, нива за тави GN 1/1 от двете страни", cstand:{ sections:2 }, v:{} },
+    { id:"standgn", cat:"conv",   name:"Стойка за конвектомат с GN", desc:"Нива за тави GN 1/1 от едната страна — 1 или 2 плота по избор", v:{ L:900, D:700, H:550, gn:true, baseOn:false, railAll:true }, sg:true },   // като продукт: само височина + долен плот
     { id:"gn",      cat:"conv",   name:"Тясна маса със стелаж GN",   desc:"Тавите GN 1/1 влизат между двата крака",        v:{ L:420, D:650, baseOn:false, gn:true } },
     { id:"shelv",   cat:"shelves", name:"Стелаж",                    desc:"Рафтове от инокс, 6 крака — за склад и хладилна камера", shelv:true, v:{} },
     { id:"over",    cat:"shelves", name:"Надстройка за маса",        desc:"Рафтове над работната маса — 4 крака, стъпва на плота", shelv:true, over:true, v:{} },
@@ -309,7 +310,7 @@
       [['.f-svL', ov ? [400, 2400] : wl ? [300, 2400] : [800, 3000]], ['.f-svD', ov ? [200, 800] : wl ? [150, 600] : [300, 900]], ['.f-svH', ov ? [150, 1000] : [600, 2200]]].forEach(([k, [a, b]]) => { q(k).min = a; q(k).max = b; });
       q('.f-svL').value = d.L; q('.f-svD').value = d.D; q('.f-svH').value = d.H || SHELV_STD.H; q('.f-svSplash').value = WALL_STD.splash; q('.f-svEdge').value = WALL_STD.edge; q('.f-svQty').value = 1; q('.f-svN').value = ov ? "2" : ""; q('.f-svAdv').checked = false; q('.f-svGaps').innerHTML = "";
       t.tpl = tp; t.picked = true; showTplState(t); renderAll(); q('.tplChosen').scrollIntoView({ behavior:"smooth", block:"start" }); return; }
-    if(t.kind === "cstand"){ const q = s => t.card.querySelector(s); q('.f-csSide').value = "left"; q('.f-csQty').value = 1; q('.f-csHsel').value = "700";
+    if(t.kind === "cstand"){ const q = s => t.card.querySelector(s); q('.f-csSide').value = "left"; q('.f-csQty').value = 1; q('.f-csHsel').value = "550";
       t.tpl = tp; t.picked = true; showTplState(t); renderAll(); q('.tplChosen').scrollIntoView({ behavior:"smooth", block:"start" }); return; }
     if(t.kind === "rack"){ t.card.querySelector('.f-rackQty').value = 1; t.tpl = tp; t.picked = true; showTplState(t); renderAll();
       t.card.querySelector('.tplChosen').scrollIntoView({ behavior:"smooth", block:"start" }); return; }
@@ -320,7 +321,7 @@
     q('.f-advOn').checked = false; q('.f-bayL').value = ""; q('.f-gnLevels').value = ""; q('.f-gnPitch').value = 120;
     t.isSink = !!v.sink;   // мивка: готов модул + удължение (полетата — в .f-sinkBox)
     if(v.sink){ q('.f-sinkBowl').value = v.sink; q('.f-sinkExt').value = v.sinkExt; q('.f-sinkExtSide').value = v.sinkExtSide; }
-    if(tp && tp.sg){ q('.f-sgHsel').value = String(v.H); q('.f-sgH').value = v.H; q('.f-sgBase').checked = !!v.baseOn; q('.f-sgBaseH').value = 300; }
+    if(tp && tp.sg){ q('.f-sgHsel').value = String(v.H); q('.f-sgH').value = v.H; q('.f-sgBase').checked = !!v.baseOn; q('.f-sgMid').checked = false; q('.f-sgBaseH').value = 300; }
     t.tpl = tp || null; t.picked = true;
     if(v.gn){ const mn = gnMins(readTable(t)); if(+q('.f-D').value < mn.D) q('.f-D').value = mn.D; }
     showTplState(t); renderAll();
@@ -816,7 +817,7 @@
     if(midOn){ const mx2=-off*2.0;
       dim(P(mx2,0,d),P(mx2,midY,d),P(mx2,midY/2,d),v.mid2H+'','end',-8,0,
         [[P(0,midY,d),P(mx2,midY,d)]]);
-      shapes.push({t:'cap',p:P(mx2,midY,d),txt:'втори плот',dx:-72,dy:-6});
+      shapes.push({t:'cap',p:P(mx2,midY,d),txt:'втори плот',dx:6,dy:-8});
     }
 
     let miX=1e9,maX=-1e9,miY=1e9,maY=-1e9;
@@ -995,7 +996,7 @@
         const q = s => t.card.querySelector(s), hs = q('.f-sgHsel').value, custom = hs === "custom", cl = (x, a, b, d) => Math.max(a, Math.min(b, Math.round(+x || d)));
         q('.f-sgHbox').style.display = custom ? "" : "none";
         const H = custom ? cl(q('.f-sgH').value, 500, 1000, 700) : +hs, on = q('.f-sgBase').checked;
-        q('.f-H').value = H; q('.f-baseOn').checked = on; q('.f-midOn').checked = false; q('.f-sgBaseH').max = H - 200;
+        const mid = on && q('.f-sgMid').checked; q('.f-H').value = H; q('.f-baseOn').checked = on; q('.f-midOn').checked = mid; q('.f-sgBaseH').max = H - 200;
         q('.f-baseH').value = cl(q('.f-sgBaseH').value, 170, H - 200, 300); q('.f-sgBaseBox').style.display = on ? "" : "none"; }
       const v = readTable(t);
       t.vals = v;
@@ -1050,8 +1051,8 @@
       t.card.querySelector('.f-midBox').style.display = v.midOn?"block":"none";
       t.card.querySelector('.f-mid2info').textContent = v.midOn ? "(≈ "+v.mid2H+" мм от пода)" : "";
       if(isSg(t)){ const g = tableGeo(v, PRICE);
-        t.card.querySelector('.f-sgInfo').textContent = "Стелаж за GN 1/1: " + g.gnLevels + (g.gnLevels === 1 ? " ниво" : " нива") + " през " + g.gnPitch + " мм · спънки от всяка страна на " + g.railH + " мм от пода" +
-          (v.baseOn ? " · долен плот на " + v.baseH + " мм от пода" : " · без долен плот") + " · плот — инокс 1.5 мм, 6 крака от профил 30×30."; }
+        t.card.querySelector('.f-sgInfo').textContent = "Стелаж за GN 1/1: " + g.gnLevels + (g.gnLevels === 1 ? " ниво" : " нива") + " през " + g.gnPitch + " мм · спънки " + (v.baseOn ? "под стелажа на " + g.railH + " мм от пода (в празното рамката отпада — плотът държи краката)" : "от всяка страна на " + g.railH + " мм от пода") +
+          (v.baseOn ? " · долен плот на " + v.baseH + " мм от пода" + (v.midOn ? " и втори на ≈ " + v.mid2H + " мм" : "") : " · без плот отдолу") + " · плот — инокс 1.5 мм, 6 крака от профил 30×30."; }
       drawBlueprint(v, t.card.querySelector('.draw'), PRICE);
       t.specText = tableSpec(v, tn);
       if(isSg(t)) t.specText = t.specText.replace(/^🔧 МАСА \d+ — ИНОКС ПО РАЗМЕР/, "🔧 СТОЙКА ЗА КОНВЕКТОМАТ С GN — ИНОКС");
@@ -1405,8 +1406,8 @@
     markupPct: 120,     // надценка % върху целия труд и материалите (клиентска цена = себестойност × 2.2)
     topEdge:30, topReturn:20, topHem:10, topFrontRet:20, topFrontHem:10, shelfEdge:30, shelfReturn:20, shelfHem:10, topCut:8, shelfCut:16, stretch:2, splashHem:20, legInset:30, shelfGap:23, shelfGapW:46, thickness:1.5, frameGap:2,
     omegaW:190, omegaBends:4, weldOmegaCm:2, omegaLabourPct:50,   // омега: развивка 190 мм (20 · 30 · 90 · 30 · 20); в цената — само трудът: 4 огъвания + 2 см заварка, на 50% (ламарината не се смята)
-    cstand2Price:400, cstand1Price:370,   // стойка за конвектомат — 2 / 1 отделение, стандарт 840 × 700 с плот: фиксирана цена за клиента (всяка височина)
-    sgPrice:370,        // стойка за конвектомат с GN (1 отделение за тави GN 1/1, 900 × 700, спънки отдолу): фиксирана цена за клиента (всяка височина, с или без долен плот)
+    cstand2Prices:{ 550:420, 650:480, 750:540 }, cstand1Price:370,   // стойка за конвектомат — нива GN от двете страни (2 отделения, 840 × 700 с плот): цена по височината; 1 отделение (само в admin) — 370 при всяка височина
+    sgPrices:{ 550:350, 650:380, 750:410 }, sgPlate:50,   // стойка с нива GN от едната страна (900 × 700, спънки отдолу): цена по височината без плот; + sgPlate за всеки плот в празното (долен, втори)
     rackTriPrice:125   // стойка за тави за миялна — стандартната триъгълна: фиксирана цена за клиента
   };
   // заварки в см: всеки шев на тръба 30×30 (крак, царга, профил) × 12 см + краищата на винкелите за GN × 4 см
@@ -1489,7 +1490,10 @@
     return { mat, tube, weld, bend, caps, buy, base:mat+tube, labour:weld+bend };   // base (материали) — с надценка; трудът — без
   }
   // стойката за конвектомат с GN (railAll + GN, 900 × 700) — фиксирана цена; иначе null (по формулата). ДРЪЖ ИДЕНТИЧНО в app.js и admin/admin.js
-  const sgFixed = t => t && t.railAll && t.gn && +t.L === 900 && +t.D === 700 && !t.midOn && PRICE.sgPrice > 0 ? PRICE.sgPrice : null;
+  // цена по височината от таблица { височина: € } — между точките и извън тях по права линия (закръглено до 1 €)
+  const priceByH = (tab, H) => { const k = Object.keys(tab || {}).map(Number).sort((a, b) => a - b); H = +H; if(!k.length || !(H > 0)) return null; if(tab[H] != null) return +tab[H]; if(k.length === 1) return +tab[k[0]];
+    let i = 0; while(i < k.length - 2 && H > k[i + 1]) i++; return Math.round(tab[k[i]] + (tab[k[i + 1]] - tab[k[i]]) * (H - k[i]) / (k[i + 1] - k[i])); };
+  const sgFixed = t => { if(!(t && t.railAll && t.gn && +t.L === 900 && +t.D === 700)) return null; const b = priceByH(PRICE.sgPrices, t.H); return b > 0 ? b + PRICE.sgPlate * ((t.baseOn || t.midOn ? 1 : 0) + (t.midOn ? 1 : 0)) : null; };
   function priceFor(order){
     if(!order||!((order.tables||[]).length||(order.racks||[]).length||(order.cstands||[]).length||(order.shelvs||[]).length||(order.cabs||[]).length)) return null;
     const m=1+PRICE.markupPct/100; let total=0; const lines=[];
@@ -1627,9 +1631,9 @@
   /* ===== СТОЙКА ЗА КОНВЕКТОМАТ — ДРЪЖ ИДЕНТИЧНО в app.js и admin/admin.js =====
      Рамка от профил, отгоре плот (тава с кант 30 надолу + сгъвка 10 навътре, захлупва се върху рамката — рамката влиза в канта) или отворена рамка с пера;
      1 или 2 отделения за GN 1/1; нивата и долната спънка — колкото се събират. Долната спънка е по цялата основа (при 1 отделение празната половина е отворена).
-     Стандартните (840 × 700, с плот) са с фиксирана цена за клиента — PRICE.cstand2Price / cstand1Price (всяка височина).
+     Стандартните (840 × 700, с плот) са с фиксирана цена за клиента — 2 отделения: PRICE.cstand2Prices по височината; 1 отделение: cstand1Price.
      Цена = материалите × (1 + надценка%) + трудът (заварки, огъвания) без надценка. */
-  const CSTAND_STD = { top:"tray", sections:2, side:"left", L:840, D:700, H:700 };
+  const CSTAND_STD = { top:"tray", sections:2, side:"left", L:840, D:700, H:550 };
   // най-евтиният нов лист за една заготовка: над 2/3 от листа — цял лист, иначе само използваната ламарина
   function blankCost(w, h){
     const opts = PRICE.sheets.map(([W, H, pr]) => ({ W:Math.max(W, H), H:Math.min(W, H), pr })).filter(t => Math.max(w, h) <= t.W && Math.min(w, h) <= t.H)
@@ -1751,8 +1755,8 @@
     const mat = lines.reduce((a, l) => a + l[2], 0), lab = labour.reduce((a, l) => a + l[2], 0);
     return { lines, labour, client:mat * (1 + PRICE.markupPct / 100) + lab, cost:mat + lab };
   }
-  // фиксираната цена: стандартната (840 × 700, с плот) — PRICE.cstand2Price / cstand1Price при всяка височина; иначе — null (по формулата)
-  const cstandFixed = p => { const g = cstandGeo(p), v = g.nSec === 2 ? PRICE.cstand2Price : PRICE.cstand1Price; return !g.open && g.L === CSTAND_STD.L && g.D === CSTAND_STD.D && v > 0 ? v : null; };
+  // фиксираната цена: стандартната (840 × 700, с плот) — 2 отделения по височината (PRICE.cstand2Prices), 1 отделение — cstand1Price; иначе — null (по формулата)
+  const cstandFixed = p => { const g = cstandGeo(p), v = g.nSec === 2 ? priceByH(PRICE.cstand2Prices, g.H) : PRICE.cstand1Price; return !g.open && g.L === CSTAND_STD.L && g.D === CSTAND_STD.D && v > 0 ? v : null; };
   function cstandClient(r){ const p = Object.assign({}, CSTAND_STD, r || {}), q = cstandPrice(p), m = 1 + PRICE.markupPct / 100, fix = cstandFixed(p);
     const mat = q.lines.reduce((a, l) => a + l[2], 0), lab = q.labour.reduce((a, l) => a + l[2], 0);
     return { mat, lab, base:mat, labour:lab, client:fix !== null ? fix : mat * m + lab, fixed:fix !== null }; }
