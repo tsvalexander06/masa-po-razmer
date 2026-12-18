@@ -1502,7 +1502,7 @@
     if(gnDirect && !num(t.sideL) && !num(t.sideR)){ const sd = ((+t.L || 0) - 2 * gnProf - gnGap) / 2; if(sd >= 1){ sideL = sideR = Math.round(sd * 10) / 10; } }
     const side = sideL;
     // задните крака: поне D.backMin (50 мм) от задния ръб; без борд и зад сгъвката, при рамка — в тавата
-    const minBack = Math.max(frame ? fg : t.splashOn ? 0 : rT, num(D.backMin));
+    const minBack = Math.max(frame ? fg : t.splashOn ? 0 : rT, num(gnDirect ? 0 : D.backMin));   // тясна с GN (количката): отзад колкото отпред — зад сгъвката, без 50-те мм
     // отстоянието на краката се мери от външния ръб на борда (с подгъвката към стената); back е от задния ръб на самия плот
     const bIn = t.splashOn ? hemIn : 0, minBackP = minBack - bIn;
     let back = t.splashOn ? Math.max(minBack, num(t.splashBack)) - bIn : Math.max(minBack, +t.legBack || 0);   // с борд: splashBack, без борд: legBack

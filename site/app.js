@@ -273,7 +273,7 @@
     { id:"sink",    cat:"tables", name:"Мивка с удължение",          desc:"Готова мивка с корито и борд, масичка отстрани", v:{ sink:"left", sinkExt:400, sinkExtSide:"right", L:1600, D:700, splashOn:true, hemDir:"none" }, hide:["legs6", "gn"] },
     { id:"cstand2", cat:"conv",   name:"Стойка за конвектомат — 2 отделения", desc:"Плот отгоре, нива за тави GN 1/1 от двете страни", cstand:{ sections:2 }, v:{} },
     { id:"standgn", cat:"conv",   name:"Стойка за конвектомат с GN", desc:"Нива за тави GN 1/1 от едната страна — 1 или 2 плота по избор", v:{ L:900, D:700, H:550, gn:true, baseOn:false, railAll:true }, sg:true },   // като продукт: само височина + долен плот
-    { id:"gn",      cat:"conv",   name:"Тясна маса със стелаж GN",   desc:"Тавите GN 1/1 влизат между двата крака",        v:{ L:420, D:650, baseOn:false, gn:true } },
+    { id:"gn",      cat:"conv",   name:"Количка за ГН с работен плот", desc:"Нива за тави GN 1/1 между краката, плот отгоре", v:{ L:451, D:590, baseOn:false, gn:true, legBack:23 } },   // стандарт: краката — на 23 мм от ръба (зад сгъвката 20) от всички страни, 345 светло за GN, тавата 530 се събира
     { id:"shelv",   cat:"shelves", name:"Стелаж",                    desc:"Рафтове от инокс, 6 крака — за склад и хладилна камера", shelv:true, v:{} },
     { id:"over",    cat:"shelves", name:"Надстройка за маса",        desc:"Рафтове над работната маса — 4 крака, стъпва на плота", shelv:true, over:true, v:{} },
     { id:"wshelf",  cat:"shelves", name:"Стенен рафт",               desc:"Монтира се на стената — конзоли от профил 30×30, борд отзад", shelv:true, wall:true, v:{} },
@@ -423,7 +423,7 @@
   function gnMins(v){
     const g = tableGeo(v, PRICE), prof = g.prof;
     const D = Math.ceil((v.D + (530 - g.gnRoom)) / 10) * 10;                      // тавата 530 — от предния ръб до задните крака
-    let L = 345 + 2 * prof + 2;                                                    // най-тясната: между два крака на 1 мм от ръба
+    let L = 345 + 2 * prof + PRICE.shelfGapW;                                      // най-тясната: краката — зад сгъвката (23 мм от ръба), като стандарта на количката за ГН
     if(has6(v)) for(let x = 600; x <= 2400; x += 10){ if(tableGeo(Object.assign({}, v, { L:x }), PRICE).gnOk){ L = x; break; } }   // 6 крака: стелажът и долният плот да се съберат
     return { D:Math.max(D, 200), L, narrowMax:345 + 2 * prof + 180 - 1 };
   }
@@ -476,6 +476,7 @@
       gn:q('.f-gn').checked, gnLevels:0, gnPitch:0, gnSide:q('.f-gnSide').value === "right" ? "right" : "left",
       railAll:!!(t.tpl && t.tpl.v && t.tpl.v.railAll)   // спънки от всяка страна отдолу (стойката с GN)
     };
+    if(v.gn && !has6(v)) v.legBack = Math.max(tableGeo(v, PRICE).minBack, +q('.f-legBack').value || 0);   // количката за ГН: отзад може и под 50 мм (стандартно 23 — колкото отпред)
     if(t.isSink){   // мивка: модулът е 1200 × 700 с борд 100; от нас — краката, долният плот и удължението
       const ext = Math.round(+q('.f-sinkExt').value || 0);
       Object.assign(v, { sink:q('.f-sinkBowl').value === "right" ? "right" : "left", sinkExt:Math.max(0, Math.min(1200, ext)), sinkExtRaw:ext,
@@ -595,7 +596,7 @@
     if(gnDirect && !num(t.sideL) && !num(t.sideR)){ const sd = ((+t.L || 0) - 2 * gnProf - gnGap) / 2; if(sd >= 1){ sideL = sideR = Math.round(sd * 10) / 10; } }
     const side = sideL;
     // задните крака: поне D.backMin (50 мм) от задния ръб; без борд и зад сгъвката, при рамка — в тавата
-    const minBack = Math.max(frame ? fg : t.splashOn ? 0 : rT, num(D.backMin));
+    const minBack = Math.max(frame ? fg : t.splashOn ? 0 : rT, num(gnDirect ? 0 : D.backMin));   // тясна с GN (количката): отзад колкото отпред — зад сгъвката, без 50-те мм
     // отстоянието на краката се мери от външния ръб на борда (с подгъвката към стената); back е от задния ръб на самия плот
     const bIn = t.splashOn ? hemIn : 0, minBackP = minBack - bIn;
     let back = t.splashOn ? Math.max(minBack, num(t.splashBack)) - bIn : Math.max(minBack, +t.legBack || 0);   // с борд: splashBack, без борд: legBack
