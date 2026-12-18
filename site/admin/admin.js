@@ -153,7 +153,7 @@
     bend: 0.6,          // € за огъване (90°) — без надценка; +20% от 0,50
     capEach: 3,         // € за тапичка на крак (4 на маса)
     sinkTop: 450,       // € — мивка: готов горен модул (купува се; в цената за клиента — без надценка)
-    sinkL: 1200, sinkD: 700, sinkSplash: 100,   // мм — модулът на мивката (с борд)
+    sinkL: 1200, sinkD: 650, sinkSplash: 100, sinkEdge: 20,   // мм — модулът на мивката (с борд); sinkEdge — челната дъска (кант отпред) на мивката и на удължението
     sinkBowl: [450, 610, 290], sinkBowlEdge: 100,   // коритото: по дължината × отпред назад × дълбочина; от края на модула
     tube40M: 54/6,      // € за метър профил 40×40 (прът 6 м ≈ 54 € — приета, докато нямаме реалната цена) — стойката за конвектомат с пера
     rack10M: 24/6, rack2010M: 32/6,   // € за метър профил 10×10 и 20×10 (прът 6 м = 24 € / 32 €) — стойката за тави
@@ -1424,7 +1424,7 @@
   const LEG_NAMES = ["преден ляв","преден десен","заден ляв","заден десен"];
   function tableGeo(t, D){
     const num = v => (+v > 0 ? +v : 0);
-    const eT = num(t.topEdge) || D.topEdge;
+    const eT = num(t.topEdge) || (isSink(t) && +PRICE.sinkEdge > 0 ? +PRICE.sinkEdge : D.topEdge);   // мивка: кантът е като на готовия модул (20)
     const eB = num(t.baseEdge) || num(t.shelfEdge) || D.shelfEdge;
     const eM = num(t.midEdge) || num(t.shelfEdge) || D.shelfEdge;
     const frame = isFrame(t), fg = +D.frameGap || 2;
