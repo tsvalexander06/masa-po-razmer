@@ -1166,73 +1166,118 @@
     window.scrollTo({top:0, behavior:"smooth"});
   });
 
-  /* ---------- branded sheet per table ---------- */
+  /* ---------- картинки за PDF-а ---------- */
   function loadImg(src){return new Promise((res,rej)=>{const i=new Image();i.onload=()=>res(i);i.onerror=rej;i.src=src;});}
-  // break lines that are wider than maxW at spaces; continuation lines are indented
-  function wrapLines(ctx, lines, maxW){
-    const out=[];
-    lines.forEach(line=>{
-      if(ctx.measureText(line).width<=maxW){ out.push(line); return; }
-      let cur="";
-      line.split(" ").forEach(word=>{
-        const next=cur?cur+" "+word:word;
-        if(cur && ctx.measureText(next).width>maxW){ out.push(cur); cur="    "+word; }
-        else cur=next;
-      });
-      if(cur) out.push(cur);
-    });
+  /* ---------- PDF на поръчката — като офертата в админа: първа страница (фирма, клиент, таблица с цените), после карта за всяко изделие ---------- */
+  const fmtN = v => String(Math.round(v * 10) / 10);
+  // кратко описание на изделие (точките в картата) — като „Оферта“ в админа
+  function itemBullets(kind, s){
+    const out = [];
+    if(kind === "table"){ const g = tableGeo(s, PRICE), side = spSide(s), ssT = side === "left" ? "отляво" : "отдясно";
+      if(isSink(s)) out.push("Мивка: готов модул " + PRICE.sinkL + " × " + PRICE.sinkD + " мм, коритото " + (s.sink === "left" ? "вляво" : "вдясно") + (s.sinkExt ? " + удължение " + s.sinkExt + " мм " + (s.sinkExtSide === "left" ? "отляво" : "отдясно") : ""));
+      out.push("Инокс 1.5 мм, крака от профил " + (s.legProfile || 30) + "×" + (s.legProfile || 30) + " мм" + (g.legs6 ? " — 6 крака" : ""));
+      out.push(s.splashOn ? "Борд отзад " + s.splashH + " мм" + (g.hem ? " с подгъвка " + g.hem + " мм " + (g.hemDir === "front" ? "напред" : "назад (към стената)") : " (ламарина нагоре)") + (side ? " + борд " + ssT + " (сгънат от плота" + (g.sHem ? ", същата подгъвка" : "") + ")" : "")
+        : side ? "Борд " + ssT + " " + s.splashH + " мм (сгънат от плота)" + (g.sHem ? " с подгъвка " + g.sHem + " мм назад" : "") + ", без заден борд" : "Без борд");
+      if(s.baseOn) out.push("Долен плот на " + s.baseH + " мм от пода" + (g.legs6 ? " (в " + (g.right ? "дясната" : "лявата") + " част)" : ""));
+      if(s.midOn) out.push("Втори плот на ≈ " + s.mid2H + " мм от пода");
+      if(g.gnAngle) out.push("Стелаж за тави GN 1/1: " + g.gnLevels + " нива през " + g.gnPitch + " мм");
+      if(g.rails && !s.baseOn) out.push("Рамка от профил долу");
+      if(!isSink(s)) out.push("Разстояние между краката (външно): " + fmtN(g.full) + " × " + fmtN(g.span) + " мм");
+      if(+s.legBack >= 90 || (s.splashOn && +s.splashBack > 0) || +s.sideL > 0 || +s.sideR > 0){ const w = [["отзад", g.backOut], ["отляво", +s.sideL > 0 ? g.sideLOut : 0], ["отдясно", +s.sideR > 0 ? g.sideROut : 0]].filter(x => x[1] >= 50);
+        if(w.length) out.push("Краката са навътре от края на масата:" + w.map(x => " " + x[0] + " " + fmtN(x[1]) + " мм").join(",")); }
+      if(s.notes) out.push("Бележка: " + s.notes);
+    } else if(kind === "shelv"){ const g = shelvGeo(s);
+      if(g.wall) out.push("Инокс 1.5 мм, кант " + g.e + " мм отпред, борд " + g.splash + " мм отзад, краищата отворени", g.nLegs + " конзоли „Г“ от профил " + g.pr + "×" + g.pr + " мм — монтират се на стената");
+      else out.push("Инокс 1.5 мм, " + g.nLegs + " крака от профил " + g.pr + "×" + g.pr + " мм" + (g.over ? " (на " + fmtN(g.inset) + " мм от ръбовете)" : ""),
+        g.over ? g.n + (g.n === 1 ? " ниво" : " нива") + " на " + g.tops.map(fmtN).join(" / ") + " мм от масата" : g.n + (g.whole ? " цели рафта" : " рафта") + " на " + g.tops.map(fmtN).join(" / ") + " мм от пода");
+    } else if(kind === "cstand"){ const g = cstandGeo(Object.assign({}, CSTAND_STD, s));
+      out.push("Инокс, плот отгоре, рамка от профил " + g.pr + "×" + g.pr + " мм", (+s.sections === 1 ? "Нива за тави GN 1/1 " + (s.side === "right" ? "отдясно" : "отляво") : "Нива за тави GN 1/1 от двете страни") + ": " + g.lv + " нива през " + g.pitch + " мм");
+    } else if(kind === "rack"){ const g = rackGeo(Object.assign({}, RACK_STD, s)); out.push("Инокс, " + g.n + " прага");
+    } else if(kind === "cab"){ out.push("Инокс, долен рафт" + (+s.shelves ? ", средни рафтове: " + s.shelves : "")); }
     return out;
   }
-  async function tableCanvas(t, label, meta){
-    const svg=t.svgNode ? t.svgNode() : t.card.querySelector('.draw').cloneNode(true);
-    svg.setAttribute("width","1060"); svg.setAttribute("height","795");
-    const xml=new XMLSerializer().serializeToString(svg);
-    const drawImg=await loadImg("data:image/svg+xml;charset=utf-8,"+encodeURIComponent(xml));
-    let logoImg=null; try{ logoImg=await loadImg($("brandLogo").src); }catch(e){}
-
-    const W=1240, dw=1100, dh=dw*795/1060;
-    const mctx=document.createElement("canvas").getContext("2d");
-    mctx.font="28px 'Courier New',monospace";
-    const specLines=wrapLines(mctx, t.specText.split("\n").filter(l=>l.trim()!==""), W-140);
-    const specH = 50 + specLines.length*38;
-    const H = Math.max(1754, 180 + dh + 60 + specH + 230);   // + footer: client, delivery, price
-    const C=document.createElement("canvas"); C.width=W; C.height=H;
-    const x=C.getContext("2d");
-    x.fillStyle="#ffffff"; x.fillRect(0,0,W,H);
-    x.fillStyle="#1E6FF4"; x.fillRect(0,0,W,14);
-    if(logoImg){ const lw=500, lh=lw*logoImg.height/logoImg.width; x.drawImage(logoImg,70,46,lw,lh); }
-    else { x.fillStyle="#1552c7"; x.font="bold 46px Arial,sans-serif"; x.fillText("KONVEKTOMAT.STORE",70,96); }
-    if(label){ x.textAlign="right"; x.fillStyle="#64748b"; x.font="22px Arial,sans-serif"; x.fillText(label, W-70, 104); x.textAlign="left"; }
-    x.fillStyle="#64748b"; x.font="26px Arial,sans-serif";
-    x.fillText(t.kind === "rack" ? "Стойка за тави за миялна машина — инокс" : t.kind === "cstand" ? "Стойка за конвектомат — инокс" : t.kind === "shelv" ? (t.vals && t.vals.kind === "over" ? "Надстройка за маса — инокс" : t.vals && t.vals.kind === "wall" ? "Стенен рафт — инокс" : "Стелаж — инокс") : t.kind === "cab" ? "Шкаф — инокс" : "Маса по поръчка — инокс",70,150);
-    const dyimg=180;
-    x.strokeStyle="#d5dde7"; x.strokeRect(70,dyimg,dw,dh);
-    x.drawImage(drawImg,70,dyimg,dw,dh);
-    let y=dyimg+dh+60;
-    x.fillStyle="#0f2744"; x.font="bold 32px Arial,sans-serif";
-    x.fillText("Спецификация",70,y); y+=50;
-    x.fillStyle="#15223a"; x.font="28px 'Courier New',monospace";
-    specLines.forEach(ln=>{ x.fillText(ln,70,y); y+=38; });
-
-    y+=20;
-    x.strokeStyle="#1E6FF4"; x.beginPath(); x.moveTo(70,y); x.lineTo(W-70,y); x.stroke(); y+=40;
-    x.fillStyle="#15223a"; x.font="26px Arial,sans-serif";
-    const nm=$("name").value.trim(), ph=$("phone").value.trim();
-    x.fillText("Клиент: "+(nm||"—")+"     Телефон: "+(ph||"—"), 70, y);
-    y+=36; x.font="24px Arial,sans-serif";
-    wrapLines(x, ["Доставка: "+deliveryText(readDelivery())], W-140).forEach(l=>{ x.fillText(l, 70, y); y+=32; }); y-=32;
-    if(meta&&meta.priceText){ y+=40; x.fillStyle="#1552c7"; x.font="bold 30px Arial,sans-serif"; x.fillText(meta.priceText, 70, y); }
-    return C;
+  function itemSize(kind, s){
+    if(kind === "rack") return RACK_STD.W + " × " + RACK_STD.D;
+    if(kind === "shelv" && s.kind === "wall") return s.L + " × " + s.D;
+    return s.L + " × " + s.D + " × " + s.H;
   }
-
+  // изделията на поръчката: от количката (магазин) или от картите (класически вид)
+  function pdfItems(){
+    const src = SHOP ? cart.map(i => ({ kind:i.kind, snap:i.snap, qty:i.qty, name:i.name, svg:() => { const d = document.createElement("div"); d.innerHTML = i.svg; return d.firstElementChild; } }))
+      : tables.filter(t => t.picked && t.vals).map(t => { const k = kindOf(t); return { kind:k, snap:snapOf(t), qty:qtyOf(t), name:k === "table" && !isSg(t) ? (t.tpl && t.tpl.name && SHOP_MODE ? t.tpl.name : "Маса") : (t.tpl && t.tpl.name) || t.card.querySelector('.num').textContent, svg:() => t.card.querySelector('.draw').cloneNode(true) }; });
+    return src.map(it => { const p = priceFor(itemOrderOf(it.kind, it.snap, 1)); return Object.assign(it, { size:itemSize(it.kind, it.snap), unit:p ? p.total : 0, bullets:itemBullets(it.kind, it.snap) }); });
+  }
+  async function svgImage(el){
+    const vb = (el.getAttribute("viewBox") || "0 0 560 420").split(/[\s,]+/).map(Number), r = vb[3] > 0 ? vb[3] / vb[2] : 0.75;
+    el.setAttribute("width", "1000"); el.setAttribute("height", String(Math.round(1000 * r)));
+    const xml = new XMLSerializer().serializeToString(el);
+    return { img:await loadImg("data:image/svg+xml;charset=utf-8," + encodeURIComponent(xml)), r };
+  }
   async function allCanvases(meta){
-    const out=[];
-    const list = SHOP ? cartSheets() : tables;
-    for(let i=0;i<list.length;i++){
-      const label = list.length>1 ? ("Лист "+(i+1)+" от "+list.length) : "";
-      out.push(await tableCanvas(list[i], label, meta));
+    const o = buildOrder(), items = pdfItems(), W = 1240, H = 1754, M = 56, CW = W - 2 * M, pad = 34;
+    const BLUE = "#1E6FF4", DARK = "#1552c7", NAVY = "#0f2744", INK = "#15223a", GRAY = "#64748b", LINE = "#dbe3ee";
+    const SANS = "Arial,Helvetica,sans-serif", MONO = "'Courier New',monospace";
+    const pages = []; let C, x, y;
+    const newPage = () => { C = document.createElement("canvas"); C.width = W; C.height = H; x = C.getContext("2d"); x.fillStyle = "#fff"; x.fillRect(0, 0, W, H); pages.push(C); y = M; };
+    const rr = (X, Y, w, h, r) => { x.beginPath(); x.moveTo(X + r, Y); x.arcTo(X + w, Y, X + w, Y + h, r); x.arcTo(X + w, Y + h, X, Y + h, r); x.arcTo(X, Y + h, X, Y, r); x.arcTo(X, Y, X + w, Y, r); x.closePath(); };
+    const card = (h) => { x.save(); rr(M, y, CW, h, 22); x.fillStyle = "#fff"; x.fill(); x.strokeStyle = LINE; x.lineWidth = 2; x.stroke(); x.clip(); x.fillStyle = BLUE; x.fillRect(M, y, CW, 6); x.restore(); };
+    const T = (s, X, Y, font, color, align) => { x.font = font; x.fillStyle = color; x.textAlign = align || "left"; x.fillText(s, X, Y); x.textAlign = "left"; };
+    const wrap = (s, font, maxW) => { x.font = font; const out = []; let cur = ""; String(s).split(" ").forEach(w => { const n = cur ? cur + " " + w : w; if(cur && x.measureText(n).width > maxW){ out.push(cur); cur = w; } else cur = n; }); if(cur) out.push(cur); return out; };
+    const head = (s, X, Y) => { x.fillStyle = BLUE; rr(X, Y - 20, 20, 20, 4); x.fill(); T(s.toUpperCase(), X + 34, Y, "bold 30px " + SANS, DARK); };
+    newPage();
+    // — първа страница: фирмата, поръчката, клиентът, таблицата —
+    const p = o.price, hasP = !!(p && items.every(it => it.unit > 0)), sum = items.reduce((a, it) => a + it.unit * it.qty, 0), fin = p ? p.total : sum, disc = hasP && o.promo ? Math.max(0, sum - fin) : 0, pc = promoOf(o.promo || "");
+    const d = new Date(), date = String(d.getDate()).padStart(2, "0") + "." + String(d.getMonth() + 1).padStart(2, "0") + "." + d.getFullYear();
+    const dl = wrap("Доставка: " + deliveryText(o.delivery), "26px " + SANS, CW - 2 * pad);
+    const X0 = M + pad, TW = CW - 2 * pad, col = { n:X0 + 28, name:X0 + 62, size:X0 + 450, q:X0 + 738, unit:X0 + 905, sum:X0 + TW - 16 };
+    const names = items.map(it => wrap(it.name, "25px " + SANS, col.size - col.name - 20).slice(0, 3)), rowsH = names.reduce((a, n) => a + 26 + n.length * 32, 0);
+    const note = wrap("Доставката се смята отделно · размерите са в мм (дължина × дълбочина × височина) · цената се потвърждава от нас", "22px " + SANS, TW);
+    const tabH = 60 + rowsH + (hasP ? (disc ? 3 : 1) * 56 : 56), headH = 300 + dl.length * 34 + tabH + 36 + note.length * 30;
+    card(headH);
+    let Y = y + 74;
+    T("KONVEKTOMAT.STORE", M + pad, Y, "bold 50px " + SANS, DARK); Y += 42;
+    T("Цветих 7 ООД · konvektomat.store · WhatsApp " + WA_SHOWN, M + pad, Y, "24px " + SANS, GRAY); Y += 66;
+    head("Поръчка — изделия от инокс по размер", M + pad, Y); Y += 44;
+    T("Поръчка № " + o.orderNo + " · Дата: " + date, M + pad, Y, "26px " + SANS, GRAY); Y += 44;
+    T("Клиент: " + (o.name || "—") + "   ·   Телефон: " + (o.phone || "—"), M + pad, Y, "bold 27px " + SANS, INK); Y += 38;
+    dl.forEach(l => { T(l, M + pad, Y, "26px " + SANS, INK); Y += 34; }); Y += 16;
+    // таблица
+    x.fillStyle = NAVY; x.fillRect(X0, Y, TW, 60);
+    [["№", col.n, "center"], ["Артикул", col.name, "left"], ["Размер (мм)", col.size, "left"], ["Бр.", col.q, "center"], ["Ед. цена", col.unit, "right"], ["Сума", col.sum, "right"]].forEach(([s, cx, a]) => T(s, cx, Y + 39, "bold 25px " + SANS, "#fff", a));
+    Y += 60;
+    items.forEach((it, i) => { const ny = Y + 40, rh = 26 + names[i].length * 32;
+      T(String(i + 1), col.n, ny, "bold 25px " + SANS, INK, "center"); names[i].forEach((l, k) => T(l, col.name, ny + k * 32, "25px " + SANS, INK));
+      T(it.size, col.size, ny, "bold 25px " + MONO, DARK); T(String(it.qty), col.q, ny, "bold 25px " + SANS, INK, "center");
+      T(hasP ? fmtMoney(it.unit) : "—", col.unit, ny, "bold 25px " + MONO, DARK, "right"); T(hasP ? fmtMoney(it.unit * it.qty) : "—", col.sum, ny, "bold 25px " + MONO, DARK, "right");
+      Y += rh; x.fillStyle = LINE; x.fillRect(X0, Y - 1, TW, 2); });
+    x.fillStyle = BLUE; x.fillRect(X0, Y - 2, TW, 3);
+    const tot = (label, val, bold, big) => { T(label, col.unit - 150, Y + 38, (bold ? "bold " : "") + "26px " + SANS, INK, "right"); T(val, col.sum, Y + 38, "bold " + (big ? 30 : 26) + "px " + MONO, DARK, "right"); Y += 56; x.fillStyle = LINE; x.fillRect(X0, Y - 1, TW, 2); };
+    if(hasP){ tot("Общо", fmtMoney(sum), true);
+      if(disc){ tot("Отстъпка " + (pc ? pc.pct : "") + "% (промокод " + o.promo + ")", "−" + fmtMoney(disc)); tot("Крайна цена", fmtMoney(fin), true, true); } }
+    else tot("Цена", "по запитване", true);
+    Y += 34; note.forEach(l => { T(l, X0, Y, "22px " + SANS, GRAY); Y += 30; });
+    y += headH + 28;
+    // — карта за всяко изделие —
+    for(let i = 0; i < items.length; i++){ const it = items[i];
+      const { img, r } = await svgImage(it.svg()), dw = 600, dh = Math.min(520, dw * r), dW = dh / r;
+      const bx = M + pad + dw + 30, bw = CW - 2 * pad - dw - 30, lines = [];
+      it.bullets.forEach(b => wrap(b, "25px " + SANS, bw - 30).forEach((l, k) => lines.push([l, !k])));
+      const pr = hasP ? (it.qty > 1 ? it.qty + " × " + fmtMoney(it.unit) + " = " : "") + fmtMoney(it.unit * it.qty) : "";
+      const ttl = (i + 1) + ". " + it.name + " — " + it.size + " мм" + (it.qty > 1 ? " · " + it.qty + " бр." : "");
+      const tl = wrap(ttl.toUpperCase(), "bold 30px " + SANS, CW - 2 * pad - 40);
+      const bodyH = Math.max(dh, lines.length * 36 + (pr ? 80 : 0)), h = 40 + tl.length * 40 + 30 + bodyH + 40;
+      if(y + h > H - M) newPage();
+      card(h); let Y2 = y + 66;
+      tl.forEach((l, k) => { if(k) T(l, M + pad + 34, Y2, "bold 30px " + SANS, DARK); else head(l, M + pad, Y2); Y2 += 40; });
+      x.fillStyle = LINE; x.fillRect(M + pad, Y2 - 18, CW - 2 * pad, 3); Y2 += 12;
+      x.drawImage(img, M + pad + (dw - dW) / 2, Y2, dW, dh);
+      let by = Y2 + 30; lines.forEach(([l, first]) => { if(first){ x.fillStyle = INK; x.beginPath(); x.arc(bx + 8, by - 9, 5, 0, 7); x.fill(); } T(l, bx + 30, by, "25px " + SANS, INK); by += 36; });
+      if(pr){ by += 28; T(pr, bx, by, "bold 34px " + SANS, DARK); }
+      y += h + 28;
     }
-    return out;
+    // номер на страницата
+    pages.forEach((P, k) => { const c = P.getContext("2d"); c.font = "20px " + SANS; c.fillStyle = GRAY; c.textAlign = "right"; c.fillText(o.orderNo + " · стр. " + (k + 1) + " от " + pages.length, W - M, H - 22); });
+    return pages;
   }
 
   /* ---------- save a file to the viewer's device ---------- */
@@ -1316,21 +1361,21 @@
     }
   });
 
-  /* ---------- PDF (one table per page) ---------- */
+  /* ---------- PDF: страниците (като офертата) като JPEG + данните за админа ---------- */
   async function buildPdfBlob(){
     const {jsPDF}=window.jspdf;
     const o=buildOrder();
     const meta={ priceText:o.price?("Цена: "+fmtMoney(o.price.total)+(o.price.promo?" (с отстъпка "+o.price.discountPct+"%, промокод "+o.price.promo+")":"")):"Цена: по запитване" };
     const cs=await allCanvases(meta);
     const doc=new jsPDF({unit:"mm",format:"a4",orientation:"portrait",compress:true});
-    const maxW=190, maxH=277;
+    const maxW=210, maxH=297;   // страниците са цели A4 (полетата са в самата картинка)
     cs.forEach((canvas,i)=>{
       const img=canvas.toDataURL("image/jpeg",0.85);
       let drawW=maxW, drawH=maxW*canvas.height/canvas.width;
       if(drawH>maxH){ drawH=maxH; drawW=maxH*canvas.width/canvas.height; }
       const offx=(210-drawW)/2;
       if(i>0) doc.addPage();
-      doc.addImage(img,"JPEG",offx,10,drawW,drawH,undefined,"FAST");
+      doc.addImage(img,"JPEG",offx,0,drawW,drawH,undefined,"FAST");
     });
     // machine-readable copy of the order for the admin cut-list app (admin/)
     doc.setProperties({ title:"Order "+o.orderNo+" - konvektomat.store", subject:"Custom inox tables order", keywords:await encodeOrder() });
