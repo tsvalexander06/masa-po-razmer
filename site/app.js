@@ -1252,9 +1252,9 @@
   // wa.me with our number opens OUR chat directly (the share menu only opens the contact list);
   // the text carries the order number, the PDF is attached by the customer
   const WA_SHOWN="+359 896 874 701";
-  function waLink(url){ return "https://wa.me/"+COMPANY_WHATSAPP+"?text="+encodeURIComponent("Здравейте! Изпращам поръчка "+orderNumber()+" от konvektomat.store"+(url ? ".\nПоръчката: "+url : " — PDF-ът е прикачен.")); }
+  function waLink(url){ return "https://wa.me/"+COMPANY_WHATSAPP+"?text="+encodeURIComponent("Здравейте! Изпращам поръчка "+orderNumber()+" от konvektomat.store"+(url ? ".\nPDF: "+url : " — PDF-ът е прикачен.")); }
   // качване на PDF-а в облака (Supabase, кофа "inbox": всеки може да качи нов файл и да го прочете по точното име, без списък);
-  // връща линка за съобщението — страницата на поръчката (poruchka.html) — или null: тогава остава старият начин
+  // връща линка за съобщението — директно към PDF-а в кофата — или null: тогава PDF-ът се сваля и се прикачва ръчно
   async function uploadOrder(file){
     const C=window.MPR_CLOUD||{}; if(!C.url||!C.key) return null;
     const rnd=Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>"abcdefghijkmnpqrstuvwxyz23456789"[b%32]).join("");   // 80 бита — линкът е „таен“
@@ -1266,7 +1266,7 @@
       if(!r.ok && (r.status===400||r.status===401||r.status===403)) r=await send({Authorization:"Bearer "+C.key});   // по-стар (JWT) ключ
       if(!r.ok) return null;
     }catch(e){ return null; }
-    return new URL("poruchka.html?id="+encodeURIComponent(name), location.href).href;
+    return String(C.url).replace(/\/+$/,"")+"/storage/v1/object/public/inbox/"+encodeURIComponent(name);   // директен линк към PDF-а
   }
   function canShareFile(file){
     try{ return !!(navigator.share && navigator.canShare && navigator.canShare({files:[file]})); }catch(e){ return false; }

@@ -34,7 +34,7 @@ jobs:
             echo "::warning::Add the SUPABASE_ACCESS_TOKEN secret in GitHub (Settings → Secrets and variables → Actions) and run this again."
             exit 0
           fi
-          REF="$(grep -oE 'https://[a-z0-9-]+\.supabase\.co' site/admin/cloud-config.js | head -1 | sed -E 's#https://([a-z0-9-]+)\.supabase\.co#\1#')"
+          REF="$(grep -oE 'https://[a-z0-9-]+\.supabase\.co' site/cloud-config.js | head -1 | sed -E 's#https://([a-z0-9-]+)\.supabase\.co#\1#')"
           echo "Project: $REF"
           # the CLI from npm (looking up the newest GitHub release can hit GitHub's rate limit)
           SB="npx --yes supabase@3.1.0"

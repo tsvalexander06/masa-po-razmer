@@ -6,7 +6,7 @@ const { chromium } = require('playwright'); const fs = require('fs'); const http
 // Пускане: node tests/calc-audit.js site [папка за временни файлове] [ready|tables|client]
 const os = require('os'); const [,, root = 'site', outArg, only] = process.argv, outDir = outArg || fs.mkdtempSync(path.join(os.tmpdir(), 'audit-'));
 const srv = http.createServer((q, r) => { let u = decodeURIComponent(q.url.split('?')[0]); if(u.endsWith('/')) u += 'index.html';
-  if(u === '/admin/cloud-config.js'){ r.setHeader('content-type','application/javascript'); return r.end('window.MPR_CLOUD={url:"",key:""};'); }
+  if(u === '/cloud-config.js'){ r.setHeader('content-type','application/javascript'); return r.end('window.MPR_CLOUD={url:"",key:""};'); }
   const f = path.join(root, u); if(!fs.existsSync(f)){ r.statusCode = 404; return r.end(); }
   r.setHeader('content-type', u.endsWith('.js') ? 'application/javascript' : 'text/html; charset=utf-8'); r.end(fs.readFileSync(f)); }).listen(0);
 const BASE = 'http://127.0.0.1:' + srv.address().port + '/';
