@@ -270,7 +270,7 @@
     { id:"wall",    cat:"tables", name:"Маса до стена с борд",       desc:"Заден борд до стената и долен плот",           v:{ L:1800, D:700, splashOn:true }, hide:["legs6", "gn"] },
     { id:"two",     cat:"tables", name:"Маса с два долни плота",     desc:"Долен и междинен плот — повече място",          v:{ L:1200, D:600, midOn:true }, hide:["legs6", "gn"] },
     { id:"six",     cat:"tables", name:"Маса с 6 крака",             desc:"Дълга маса, долен плот в едната част",          v:{ L:2000, D:700, splashOn:true, legs6:true }, hide:["legs6", "gn"] },
-    { id:"sink",    cat:"tables", name:"Мивка с удължение",          desc:"Готова мивка с корито и борд, масичка отстрани", v:{ sink:"left", sinkExt:400, sinkExtSide:"right", L:1600, D:700, splashOn:true, hemDir:"none" }, hide:["legs6", "gn"] },
+    { id:"sink",    cat:"tables", name:"Мивка с удължение",          desc:"Готова мивка с корито и борд, масичка отстрани", v:{ sink:"left", sinkExt:400, sinkExtSide:"right", L:1600, D:650, splashOn:true, hemDir:"none" }, hide:["legs6", "gn"] },
     { id:"cstand2", cat:"conv",   name:"Стойка за конвектомат — 2 отделения", desc:"Плот отгоре, нива за тави GN 1/1 от двете страни", cstand:{ sections:2 }, v:{} },
     { id:"standgn", cat:"conv",   name:"Стойка за конвектомат с GN", desc:"Нива за тави GN 1/1 от едната страна — 1 или 2 плота по избор", v:{ L:900, D:700, H:550, gn:true, baseOn:false, railAll:true }, sg:true },   // като продукт: само височина + долен плот
     { id:"gn",      cat:"conv",   name:"Количка за ГН с работен плот", desc:"Нива за тави GN 1/1 между краката, плот отгоре", v:{ L:451, D:590, baseOn:false, gn:true, legBack:23 } },   // стандарт: краката — на 23 мм от ръба (зад сгъвката 20) от всички страни, 345 светло за GN, тавата 530 се събира
@@ -477,7 +477,7 @@
       railAll:!!(t.tpl && t.tpl.v && t.tpl.v.railAll)   // спънки от всяка страна отдолу (стойката с GN)
     };
     if(v.gn && !has6(v)) v.legBack = Math.max(tableGeo(v, PRICE).minBack, +q('.f-legBack').value || 0);   // количката за ГН: отзад може и под 50 мм (стандартно 23 — колкото отпред)
-    if(t.isSink){   // мивка: модулът е 1200 × 700 с борд 100; от нас — краката, долният плот и удължението
+    if(t.isSink){   // мивка: модулът е 1200 × 650 с борд 100; от нас — краката, долният плот и удължението
       const ext = Math.round(+q('.f-sinkExt').value || 0);
       Object.assign(v, { sink:q('.f-sinkBowl').value === "right" ? "right" : "left", sinkExt:Math.max(0, Math.min(1200, ext)), sinkExtRaw:ext,
         sinkExtSide:q('.f-sinkExtSide').value === "left" ? "left" : "right", D:PRICE.sinkD, splashOn:true, splashH:PRICE.sinkSplash, hemDir:"wall", hem:PRICE.sinkHem,

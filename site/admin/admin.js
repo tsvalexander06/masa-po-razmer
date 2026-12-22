@@ -110,7 +110,7 @@
                           legs6:false, noShelfFrame:false, shelfSide:"left", bayL:0, rails:false, railAll:false, railH:0, sideL:0, sideR:0, frame:false, gn:false, gnLevels:0, gnPitch:0, gnSide:"left",   // gn: стелаж за GN 1/1 в празната част   // frame: рамка от профил + тави отгоре   // rails: профили в празната част, railH от пода   // 6 крака: долните плотове в лявата/дясната част, bayL = до средните крака (външно)
                           sink:"", sinkExt:0, sinkExtSide:"right", sinkD:0,   // мивка: "left"/"right" = коритото; sinkExt — удължение (мм), sinkExtSide — от коя страна
                           hemDir:"", hem:0 };   // подгъвка на борда: wall/front/none; "" = стара поръчка (към стената, извън дълбочината)
-  // мивка: модулът е готов (1200 × 700 с борд 100) — дължината = модул + удължение; без междинен плот, 6 крака и GN
+  // мивка: модулът е готов (1200 × 650 с борд 100) — дължината = модул + удължение; без междинен плот, 6 крака и GN
   const SINK_EXT_MAX = 2000, SINK_LEGS6_MIN = 600;
   function sinkFix(t){
     if(t.sink !== "left" && t.sink !== "right"){ t.sink = ""; return t; }
