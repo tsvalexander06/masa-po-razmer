@@ -302,6 +302,7 @@
   const isTableCard = t => !t.kind || t.kind === "table";
   const isSg = t => isTableCard(t) && !!(t.tpl && t.tpl.sg);   // „Стойка за конвектомат с GN“ — като продукт
   function applyTemplate(t, tp){
+    t.editItem = null;   // нов избор — вече не редактираме продукт от количката
     t.kind = tp && tp.rack ? "rack" : tp && tp.cstand ? "cstand" : tp && tp.shelv ? "shelv" : tp && tp.cab ? "cab" : "table";
     if(t.kind === "cab"){ const q = s => t.card.querySelector(s); q('.f-cbL').value = CAB_STD.L; q('.f-cbD').value = CAB_STD.D; q('.f-cbH').value = CAB_STD.H; q('.f-cbQty').value = 1; q('.f-cbSh').value = "1";
       t.card.querySelectorAll('.f-cbW').forEach(c => c.checked = CAB_STD["w_" + c.dataset.w] === "yes");
@@ -2170,17 +2171,38 @@
     const k = kindOf(t), n = qtyOf(t), p = priceFor(itemOrderOf(k, snapOf(t), n));
     q('.f-buyAmt').textContent = p ? fmtMoney(p.total) : "—";
     q('.f-buyNote').textContent = [n > 1 ? n + " бр. × " + fmtMoney(p.total / n) : "", fixed ? "фиксирана цена" : ""].filter(Boolean).join(" · ");
-    btn.disabled = false; btn.textContent = "Добави в количката" + (n > 1 ? " — " + n + " бр." : "");
+    btn.disabled = false; btn.textContent = editingCart(t) ? "Запази промените" : "Добави в количката" + (n > 1 ? " — " + n + " бр." : "");
   }
   const CART_KEY = "mpr-cart-v1";
   function saveCart(){ try{ localStorage.setItem(CART_KEY, JSON.stringify(cart)); }catch(e){} }
   function loadCart(){ try{ const a = JSON.parse(localStorage.getItem(CART_KEY) || "[]"); cart = Array.isArray(a) ? a.filter(i => i && KIND_KEY[i.kind] && i.snap && i.qty > 0 && typeof i.svg === "string") : []; }catch(e){ cart = []; } }
+  // редакция на продукт от количката: формата се пази при добавяне и се връща в конфигуратора
+  const editingCart = t => !!(t && t.editItem && cart.indexOf(t.editItem) >= 0);
+  function formState(t){ return [...t.card.querySelectorAll('input, select, textarea')].map(e => ({ c:e.className, v:e.type === "checkbox" || e.type === "radio" ? !!e.checked : e.value })); }
+  function restoreForm(t, st){
+    const els = [...t.card.querySelectorAll('input, select, textarea')], used = new Set();
+    st.forEach((f, k) => { let e = els[k] && els[k].className === f.c && !used.has(els[k]) ? els[k] : els.find(x => x.className === f.c && !used.has(x)); if(!e) return; used.add(e);
+      if(e.type === "checkbox" || e.type === "radio") e.checked = !!f.v; else e.value = f.v; });
+  }
+  function editCartItem(i){
+    const t = tables[0]; if(!t || !i || !i.form) return;
+    const tp = TEMPLATES.find(x => x.id === i.tpl) || null;
+    closeCart(); applyTemplate(t, tp);
+    for(let pass = 0; pass < 2; pass++){ restoreForm(t, i.form); renderAll(); }   // два пъти — полетата, които се появяват според избора (напр. разстоянията на рафтовете)
+    t.editItem = i; t.wasPicked = true;
+    navTo("produkt"); route();   // от поръчката: „назад“ връща пак в поръчката
+    t.card.querySelector('.tplChosen').scrollIntoView({ behavior:"smooth", block:"start" });
+  }
   function addToCart(t){
     if(!t.picked || (t.problems && t.problems.length)) return;
     const kind = kindOf(t), snap = snapOf(t), n = qtyOf(t); delete snap.qty;
-    const key = kind + ":" + JSON.stringify(snap), same = cart.find(i => i.key === key);
-    if(same) same.qty = Math.min(99, same.qty + n);
-    else cart.push({ key, kind, name:t.tpl ? t.tpl.name : "Маса по ваш избор", snap, qty:n, spec:t.specText, svg:t.card.querySelector('.draw').outerHTML });
+    const key = kind + ":" + JSON.stringify(snap), ed = editingCart(t) ? t.editItem : null, same = cart.find(i => i.key === key && i !== ed);
+    const item = { key, kind, name:t.tpl ? t.tpl.name : "Маса по ваш избор", snap, qty:n, spec:t.specText, svg:t.card.querySelector('.draw').outerHTML, tpl:t.tpl ? t.tpl.id : "", form:formState(t) };
+    if(ed){ item.qty = kind === "table" ? ed.qty : n;   // редакция: заменя продукта на същото място (масите пазят броя от количката)
+      if(same){ same.qty = Math.min(99, same.qty + item.qty); cart.splice(cart.indexOf(ed), 1); } else cart[cart.indexOf(ed)] = item; }
+    else if(same) same.qty = Math.min(99, same.qty + n);
+    else cart.push(item);
+    t.editItem = null;
     { const p = priceFor(itemOrderOf(kind, snap, n)); if(p) trk("priceShown", p.total, t.tpl ? t.tpl.name : "Маса по ваш избор", JSON.stringify(snap)); }   // AddToCart
     t.picked = false; t.wasPicked = false; t.tpl = null; showTplState(t);   // конфигураторът — пак на избора на продукт
     history.replaceState(history.state, "", BASE_URL());
@@ -2211,9 +2233,9 @@
     let out = String(html); ids.forEach(id => { const re = id.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"); out = out.replace(new RegExp('id="' + re + '"', "g"), 'id="' + pre + id + '"').replace(new RegExp("#" + re + "([)\"])", "g"), "#" + pre + id + "$1"); });
     return out.replace(/<svg\b/, '<svg width="100%"'); }
   function cartItemsHtml(pre){
-    return cart.map((i, k) => '<div class="ci" data-i="' + k + '"><div class="ciPic">' + uniqSvg(i.svg, pre + k + "_") + '</div><div class="ciBody"><b>' + esc(i.name) + '</b><span class="hint">' + esc(itemDesc(i)) + '</span>' +
+    return cart.map((i, k) => '<div class="ci' + (i.form ? ' ciEditable' : '') + '" data-i="' + k + '"><div class="ciPic"' + (i.form ? ' title="Промени"' : '') + '>' + uniqSvg(i.svg, pre + k + "_") + '</div><div class="ciBody"><b class="ciName">' + esc(i.name) + '</b><span class="hint">' + esc(itemDesc(i)) + '</span>' +
       '<div class="ciRow"><div class="qty"><button type="button" class="ciMinus" aria-label="по-малко">−</button><span>' + i.qty + '</span><button type="button" class="ciPlus" aria-label="повече">+</button></div>' +
-      '<b class="ciAmt">' + esc(fmtMoney(unitPrice(i) * i.qty)) + '</b></div><button type="button" class="ciRm">Премахни</button></div></div>').join("");
+      '<b class="ciAmt">' + esc(fmtMoney(unitPrice(i) * i.qty)) + '</b></div><div class="ciLinks">' + (i.form ? '<button type="button" class="ciEdit">Промени</button>' : '') + '<button type="button" class="ciRm">Премахни</button></div></div></div>').join("");
   }
   function cartTotal(){ const p = priceFor(Object.assign({ tables:[] }, ...Object.keys(KIND_KEY).map(k => ({ [KIND_KEY[k]]:cart.filter(i => i.kind === k).map(i => Object.assign({}, i.snap, { qty:i.qty })) })))); return p ? p.total : 0; }
   function renderCart(){
@@ -2229,6 +2251,7 @@
     if(e.target.closest('.ciPlus')) i.qty = Math.min(99, i.qty + 1);
     else if(e.target.closest('.ciMinus')){ if(i.qty > 1) i.qty--; else return; }
     else if(e.target.closest('.ciRm')) cart.splice(cart.indexOf(i), 1);
+    else if(i.form && e.target.closest('.ciEdit, .ciPic, .ciName')){ editCartItem(i); return; }
     else return;
     cartChanged();
   }
